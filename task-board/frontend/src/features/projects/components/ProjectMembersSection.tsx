@@ -1,0 +1,282 @@
+import { useEffect, useState } from 'react';
+import { Modal } from '../../../components/ui/Modal';
+import { useProjectStore } from '../store/project.store';
+import { useAuthStore } from '../../auth/store/auth.store';
+import type { ProjectMember, ProjectMemberRole } from '../types/project.types';
+
+const roleOptions: ProjectMemberRole[] = ['Manager', 'Admin', 'Member', 'Viewer'];
+
+function roleBadge(role: ProjectMemberRole) {
+  const styles: Record<ProjectMemberRole, { bg: string; color: string }> = {
+    Manager: { bg: '#FEE2E2', color: '#991B1B' },
+    Admin: { bg: '#DBEAFE', color: '#1D4ED8' },
+    Member: { bg: '#DCFCE7', color: '#166534' },
+    Viewer: { bg: '#F3F4F6', color: '#374151' },
+  };
+  const s = styles[role];
+  return (
+    <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: s.bg, color: s.color }}>
+      {role}
+    </span>
+  );
+}
+
+interface ProjectMembersSectionProps {
+  projectId: string;
+  organizationRole?: 'Owner' | 'Admin' | 'Member';
+}
+
+export function ProjectMembersSection({ projectId, organizationRole }: ProjectMembersSectionProps) {
+  const {
+    members,
+    membersPagination,
+    membersLoading,
+    membersAdding,
+    membersUpdating,
+    membersDeleting,
+    membersError,
+    fetchMembers,
+    addMember,
+    updateMemberRole,
+    removeMember,
+    clearMembersError,
+    setMembersError,
+  } = useProjectStore();
+
+  const { user: currentUser } = useAuthStore();
+  const currentUserId = currentUser?.id ?? null;
+
+  // Organization OWNER/ADMIN can manage all projects.
+  // Otherwise, only project MANAGER/ADMIN can manage members.
+  const canManage =
+    (organizationRole === 'Owner' || organizationRole === 'Admin') ||
+    (currentUserId !== null &&
+      members.some(
+        (m) => m.userId === currentUserId && (m.role === 'Manager' || m.role === 'Admin'),
+      ));
+
+  const [search, setSearch] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
+  const [newUserId, setNewUserId] = useState('');
+  const [pendingRemove, setPendingRemove] = useState<ProjectMember | null>(null);
+
+  useEffect(() => {
+    void fetchMembers(projectId, { page: 1, limit: 20, search: undefined });
+  }, [projectId, fetchMembers]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      const trimmed = search.trim();
+      void fetchMembers(projectId, { page: 1, search: trimmed || undefined });
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [search, projectId, fetchMembers]);
+
+  async function handleAddMember() {
+    clearMembersError();
+    const email = newUserId.trim();
+    if (!email) return;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      setMembersError('Please enter a valid email address.');
+      return;
+    }
+    const created = await addMember(projectId, { email });
+    if (created) {
+      setNewUserId('');
+      setShowAdd(false);
+    }
+  }
+
+  async function handleRoleChange(member: ProjectMember, role: ProjectMemberRole) {
+    clearMembersError();
+    const updated = await updateMemberRole(projectId, member.userId, { role });
+    if (!updated) {
+      // revert handled by error state in store
+    }
+  }
+
+  async function handleRemoveMember() {
+    if (!pendingRemove) return;
+    clearMembersError();
+    const ok = await removeMember(projectId, pendingRemove.userId);
+    if (ok) setPendingRemove(null);
+  }
+
+  return (
+    <section style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Project Members</h2>
+          <div style={{ fontSize: 13, color: '#6A6E85', marginTop: 4 }}>
+            {membersPagination?.total ?? members.length} member{members.length === 1 ? '' : 's'}
+          </div>
+        </div>
+        {canManage && (
+          <button className="btn-primary" onClick={() => { clearMembersError(); setNewUserId(''); setShowAdd(true); }} style={{ minHeight: 38, padding: '0 14px' }}>
+            + Add member
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) repeat(2, minmax(140px, 1fr))', gap: 10 }}>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name or email..."
+          aria-label="Search project members"
+          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+        />
+        <select
+          value="All"
+          onChange={() => {
+            void fetchMembers(projectId, { page: 1, search: search.trim() || undefined });
+          }}
+          aria-label="Filter by role"
+          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
+        >
+          <option value="All">All roles</option>
+          {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </div>
+
+      {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
+
+      {membersLoading ? (
+        <div style={{ padding: '20px 0', color: '#6A6E85', fontSize: 14 }}>Loading members...</div>
+      ) : members.length === 0 ? (
+        <div style={{ padding: '24px 0', color: '#6A6E85', fontSize: 14, border: '1px dashed #DDDBD3', borderRadius: 12, textAlign: 'center' }}>
+          No members found.
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {members.map((member) => (
+            <div key={member.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, border: '1px solid #E7E5E0', borderRadius: 12, background: '#fff' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#EDE9FE', color: '#5B21B6', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
+                  {member.user?.name.charAt(0).toUpperCase() ?? member.userId.charAt(0).toUpperCase()}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, color: '#1B1D2A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {member.user?.name ?? member.userId}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#6A6E85' }}>
+                    {member.user?.email ?? '—'}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {roleBadge(member.role)}
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => handleRoleChange(member, member.role === 'Viewer' ? 'Member' : 'Viewer')}
+                  disabled={!canManage || membersUpdating}
+                  style={{ minHeight: 32, padding: '0 10px', fontSize: 12, opacity: (!canManage || membersUpdating) ? 0.5 : 1 }}
+                >
+                  Change role
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRemove(member)}
+                  disabled={!canManage || membersDeleting}
+                  style={{
+                    minHeight: 32,
+                    padding: '0 10px',
+                    fontSize: 12,
+                    borderRadius: 8,
+                    border: '1px solid #FECACA',
+                    background: '#FEF2F2',
+                    color: '#B91C1C',
+                    cursor: (!canManage || membersDeleting) ? 'not-allowed' : 'pointer',
+                    opacity: (!canManage || membersDeleting) ? 0.5 : 1,
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {membersPagination && membersPagination.totalPages > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 13, color: '#6A6E85' }}>
+            Page {membersPagination.page} of {membersPagination.totalPages}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={membersPagination.page <= 1 || membersLoading}
+              onClick={() => void fetchMembers(projectId, { page: membersPagination.page - 1, search: search.trim() || undefined })}
+              style={{ minHeight: 34, padding: '0 12px' }}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={membersPagination.page >= membersPagination.totalPages || membersLoading}
+              onClick={() => void fetchMembers(projectId, { page: membersPagination.page + 1, search: search.trim() || undefined })}
+              style={{ minHeight: 34, padding: '0 12px' }}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      <Modal open={showAdd} title="Add project member" onClose={() => { if (!membersAdding) setShowAdd(false); }}>
+        <form onSubmit={(e) => { e.preventDefault(); void handleAddMember(); }} style={{ display: 'grid', gap: 14 }}>
+          <label style={{ display: 'grid', gap: 6 }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Email</span>
+            <input
+              value={newUserId}
+              onChange={(e) => setNewUserId(e.target.value)}
+              placeholder="Enter user email"
+              required
+              autoFocus
+              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+            />
+          </label>
+          <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+            Enter the user&apos;s email address. The user must already be a member of the organization.
+          </p>
+          {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn-ghost" onClick={() => { if (!membersAdding) setShowAdd(false); }} disabled={membersAdding} style={{ minHeight: 38, padding: '0 14px', opacity: membersAdding ? 0.7 : 1 }}>
+              Cancel
+            </button>
+            <button className="btn-primary" type="submit" disabled={membersAdding} style={{ minHeight: 38, padding: '0 14px', opacity: membersAdding ? 0.7 : 1 }}>
+              {membersAdding ? 'Adding...' : 'Add member'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!pendingRemove} title="Remove member" onClose={() => { if (!membersDeleting) setPendingRemove(null); }}>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <p style={{ margin: 0, fontSize: 14, color: '#4A4E63', lineHeight: 1.5 }}>
+            Remove <strong style={{ color: '#1B1D2A' }}>{pendingRemove?.user?.name ?? pendingRemove?.userId}</strong> from this project?
+          </p>
+          {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn-ghost" disabled={membersDeleting} onClick={() => setPendingRemove(null)} style={{ minHeight: 38, padding: '0 14px' }}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={membersDeleting}
+              onClick={() => void handleRemoveMember()}
+              style={{ minHeight: 38, padding: '0 14px', borderRadius: 10, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', cursor: membersDeleting ? 'not-allowed' : 'pointer', opacity: membersDeleting ? 0.7 : 1 }}
+            >
+              {membersDeleting ? 'Removing...' : 'Remove member'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </section>
+  );
+}

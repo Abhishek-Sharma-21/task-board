@@ -1,0 +1,416 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronDown, Plus, Search } from 'lucide-react';
+import { useAuthStore } from '../../auth/store/auth.store';
+import { BoardFormModal } from '../../boards/components/BoardModals';
+import { BoardPage } from '../../boards/pages/BoardPage';
+import { useBoardStore } from '../../boards/store/boards.store';
+import type { BoardWithColumns } from '../../boards/types/board.types';
+import { organizationApi } from '../../organizations/api/organization.api';
+import type { OrganizationDetails } from '../../organizations/types/organization.types';
+import { projectApi } from '../api/project.api';
+import { ProjectMembersSection } from '../components/ProjectMembersSection';
+import { ProjectSettingsSection } from '../components/ProjectSettingsSection';
+import type { Project } from '../types/project.types';
+
+const MAX_PINNED_BOARD_TABS = 3;
+
+function formatDate(value: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
+}
+
+type ProjectSectionTab = 'Board' | 'Members' | 'Settings';
+
+export function ProjectDetailsPage() {
+  const { organizationId, projectId } = useParams<{ organizationId: string; projectId: string }>();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const preferredBoardId = searchParams.get('boardId') ?? undefined;
+  const preferredBoardIdRef = useRef(preferredBoardId);
+  preferredBoardIdRef.current = preferredBoardId;
+  const token = useAuthStore((s) => s.accessToken);
+
+  const {
+    boards,
+    currentBoard,
+    creating: boardCreating,
+    fetchBoards,
+    createBoard,
+    setCurrentBoard,
+  } = useBoardStore();
+
+  const [project, setProject] = useState<Project | null>(null);
+  const [organization, setOrganization] = useState<OrganizationDetails | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<ProjectSectionTab>('Board');
+  const [showNewBoardModal, setShowNewBoardModal] = useState(false);
+
+  // Overflow board switcher for projects with many boards
+  const [boardsMenuOpen, setBoardsMenuOpen] = useState(false);
+  const [boardSearch, setBoardSearch] = useState('');
+  const boardsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Anyone authorized to view the project can see the Members tab.
+  // Write permissions (add/remove/change role) are gated inside ProjectMembersSection.
+  const canViewMembers = !!organization;
+
+  const secondaryTabs: Array<Exclude<ProjectSectionTab, 'Board'>> = canViewMembers
+    ? ['Settings', 'Members']
+    : ['Settings'];
+
+  useEffect(() => {
+    if (!canViewMembers && tab === 'Members') {
+      setTab('Board');
+    }
+  }, [canViewMembers, tab]);
+
+  useEffect(() => {
+    if (!boardsMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (boardsMenuRef.current && !boardsMenuRef.current.contains(e.target as Node)) {
+        setBoardsMenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBoardsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [boardsMenuOpen]);
+
+  useEffect(() => {
+    if (!organizationId || !projectId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void (async () => {
+      try {
+        const [projectRes, orgRes] = await Promise.all([
+          projectApi.getById(organizationId, projectId, token),
+          organizationApi.getById(organizationId, token),
+        ]);
+        if (cancelled) return;
+        setProject(projectRes);
+        setOrganization(orgRes);
+      } catch (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : 'Failed to load project');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    void fetchBoards(projectId, preferredBoardIdRef.current);
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId, projectId, token, fetchBoards]);
+
+  const activeBoard = currentBoard ?? boards[0] ?? null;
+
+  const selectBoard = (nextBoard: BoardWithColumns) => {
+    setCurrentBoard(nextBoard);
+    setTab('Board');
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('boardId', nextBoard.id);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const visibleBoards = useMemo<BoardWithColumns[]>(() => {
+    if (boards.length <= MAX_PINNED_BOARD_TABS) return boards;
+    const pinned = boards.slice(0, MAX_PINNED_BOARD_TABS);
+    if (activeBoard && !pinned.some((b) => b.id === activeBoard.id)) {
+      return [...boards.slice(0, MAX_PINNED_BOARD_TABS - 1), activeBoard];
+    }
+    return pinned;
+  }, [boards, activeBoard]);
+
+  const filteredMenuBoards = useMemo(() => {
+    const q = boardSearch.trim().toLowerCase();
+    if (!q) return boards;
+    return boards.filter((b) => b.name.toLowerCase().includes(q));
+  }, [boards, boardSearch]);
+
+  if (loading) return <div style={{ padding: 24, color: '#4A4E63' }}>Loading project...</div>;
+
+  if (error || !project || !organizationId || !projectId) {
+    return (
+      <div style={{ padding: 24, display: 'grid', gap: 12 }}>
+        <div style={{ color: '#B91C1C' }}>{error ?? 'Project not found'}</div>
+        <button
+          className="btn-ghost"
+          onClick={() => navigate(organizationId ? `/organizations/${organizationId}` : '/board')}
+          style={{ width: 'fit-content', minHeight: 38, padding: '0 14px' }}
+        >
+          Back
+        </button>
+      </div>
+    );
+  }
+
+  const hasOverflowBoards = boards.length > MAX_PINNED_BOARD_TABS;
+
+  return (
+    <div style={{ padding: 24, maxWidth: 1200, display: 'grid', gap: 20 }}>
+      <button
+        className="btn-ghost"
+        onClick={() => navigate(`/organizations/${organizationId}`)}
+        style={{ width: 'fit-content', minHeight: 36, padding: '0 12px' }}
+      >
+        ← Back to organization
+      </button>
+
+      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>
+              {organization?.name ?? 'Organization'} / Project
+            </div>
+            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#1B1D2A' }}>{project.name}</h1>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: '#E0E7FF', color: '#3730A3' }}>{project.status}</span>
+            <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: '#FEF9C3', color: '#854D0E' }}>{project.priority}</span>
+            {project.archivedAt && (
+              <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: '#F3F4F6', color: '#4B5563' }}>
+                Archived
+              </span>
+            )}
+          </div>
+        </div>
+
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#4A4E63' }}>
+          {project.description || 'No description'}
+        </p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, fontSize: 14, color: '#4A4E63' }}>
+          <div><span style={{ fontWeight: 600 }}>Start:</span> {formatDate(project.startDate)}</div>
+          <div><span style={{ fontWeight: 600 }}>Due:</span> {formatDate(project.dueDate)}</div>
+          <div><span style={{ fontWeight: 600 }}>Created:</span> {formatDate(project.createdAt)}</div>
+        </div>
+      </div>
+
+      {/* Same-level tabs: pinned board tabs + searchable All Boards overflow + New Board + My Tasks + Settings + Members */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        {visibleBoards.length > 0 ? (
+          visibleBoards.map((b) => {
+            const isActive = tab === 'Board' && activeBoard?.id === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                className={`chip ${isActive ? 'on' : ''}`}
+                onClick={() => selectBoard(b)}
+              >
+                {b.name}
+                {b.isDefault && boards.length > 1 ? ' ★' : ''}
+              </button>
+            );
+          })
+        ) : (
+          <button
+            type="button"
+            className={`chip ${tab === 'Board' ? 'on' : ''}`}
+            onClick={() => setTab('Board')}
+          >
+            Board
+          </button>
+        )}
+
+        {hasOverflowBoards && (
+          <div ref={boardsMenuRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="chip"
+              aria-expanded={boardsMenuOpen}
+              onClick={() => {
+                setBoardSearch('');
+                setBoardsMenuOpen((open) => !open);
+              }}
+            >
+              All Boards ({boards.length}) <ChevronDown size={14} />
+            </button>
+
+            {boardsMenuOpen && (
+              <div
+                role="menu"
+                aria-label="All project boards"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  width: 280,
+                  background: '#fff',
+                  border: '1px solid #E7E5DF',
+                  borderRadius: 12,
+                  boxShadow: '0 14px 32px rgba(27,29,42,.14)',
+                  padding: 10,
+                  zIndex: 40,
+                  display: 'grid',
+                  gap: 8,
+                }}
+              >
+                <div style={{ position: 'relative' }}>
+                  <Search
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      left: 9,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#6A6E85',
+                    }}
+                  />
+                  <input
+                    autoFocus
+                    value={boardSearch}
+                    onChange={(e) => setBoardSearch(e.target.value)}
+                    placeholder="Find a board..."
+                    style={{
+                      width: '100%',
+                      padding: '6px 8px 6px 28px',
+                      borderRadius: 8,
+                      border: '1px solid #DDDBD3',
+                      fontSize: 13,
+                    }}
+                  />
+                </div>
+
+                <div style={{ maxHeight: 260, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                  {filteredMenuBoards.length === 0 ? (
+                    <div className="muted" style={{ padding: 10, textAlign: 'center', fontSize: 12 }}>
+                      No boards match &ldquo;{boardSearch}&rdquo;
+                    </div>
+                  ) : (
+                    filteredMenuBoards.map((b) => {
+                      const selected = activeBoard?.id === b.id && tab === 'Board';
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            selectBoard(b);
+                            setBoardsMenuOpen(false);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            border: 0,
+                            background: selected ? '#EEEDFB' : 'transparent',
+                            color: selected ? '#3B36C4' : '#1B1D2A',
+                            fontWeight: selected ? 600 : 500,
+                            fontSize: 13,
+                            textAlign: 'left',
+                            width: '100%',
+                          }}
+                        >
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {b.name}
+                          </span>
+                          {b.isDefault && (
+                            <span className="pill" style={{ fontSize: 10, padding: '2px 6px' }}>
+                              Default
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="chip"
+          disabled={boardCreating}
+          onClick={() => setShowNewBoardModal(true)}
+          style={{
+            borderStyle: 'dashed',
+            borderColor: '#4F46E5',
+            color: '#4F46E5',
+            fontWeight: 600,
+          }}
+        >
+          <Plus size={14} /> New Board
+        </button>
+
+        <span className="divider" />
+
+        <button
+          type="button"
+          className="chip"
+          onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}/tasks`)}
+        >
+          My Tasks
+        </button>
+
+        {secondaryTabs.map((t) => (
+          <button
+            key={t}
+            className={`chip ${tab === t ? 'on' : ''}`}
+            onClick={() => setTab(t)}
+            type="button"
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
+        {tab === 'Board' && (
+          <BoardPage
+            organizationId={organizationId}
+            projectId={projectId}
+            embeddedTabs
+          />
+        )}
+        {tab === 'Members' && (
+          <ProjectMembersSection projectId={projectId} organizationRole={organization?.role} />
+        )}
+        {tab === 'Settings' && (
+          <ProjectSettingsSection
+            project={project}
+            organizationId={organizationId}
+            canManage={organization?.role === 'Owner' || organization?.role === 'Admin'}
+            onUpdated={(updated) => setProject(updated)}
+            onDeleted={() => navigate(`/organizations/${organizationId}`, { replace: true })}
+          />
+        )}
+      </div>
+
+      <BoardFormModal
+        open={showNewBoardModal}
+        mode="create"
+        submitting={boardCreating}
+        onClose={() => setShowNewBoardModal(false)}
+        onSubmit={async (values) => {
+          const created = await createBoard(projectId, values);
+          if (created) {
+            selectBoard(created);
+            setShowNewBoardModal(false);
+          }
+        }}
+      />
+    </div>
+  );
+}

@@ -5,16 +5,46 @@ node_modules/
 dist/
 build/
 
-# Test coverage
-coverage/
+# Caches & temp files
+.vite/
+.cache/
+.nest/
+.turbo/
+.eslintcache
+.oxlintcache
+*.pid
+*.seed
 
-# Environment variables
+# Test coverage & E2E reports
+coverage/
+playwright-report/
+blob-report/
+test-results/
+backend/reports/
+reports/
+playwright/.cache/
+
+# Test / E2E harness (not published)
+backend/test/
+backend/tests/
+backend/vitest.config.e2e.ts
+frontend/tests/
+frontend/playwright.config.ts
+frontend/tsconfig.e2e.json
+**/.e2e-run.lock
+
+# Environment variables & credentials
 .env
 .env.*
 !.env.example
 **/.env
 **/.env.*
 !**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
 
 # Logs
 *.log

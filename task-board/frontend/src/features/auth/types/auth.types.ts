@@ -1,0 +1,16 @@
+﻿export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  platformRole: 'SUPER_ADMIN' | 'USER';
+  isEmailVerified?: boolean;
+  createdAt?: string;
+}
+
+export interface AuthResponse {
+  message?: string;
+  user?: AuthUser;
+  accessToken?: string;
+  refreshTokenExpiresAt?: string;
+  requiresEmailVerification?: boolean;
+}
