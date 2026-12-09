@@ -13,8 +13,8 @@ describe('EmailService', () => {
           provide: ConfigService,
           useValue: {
             get: (key: string) => {
-              if (key === 'MAIL_USER') return 'test@example.com';
-              if (key === 'MAIL_PASSWORD') return 'test-password';
+              if (key === 'BREVO_API_KEY') return 'test-brevo-api-key';
+              if (key === 'MAIL_FROM') return 'test@example.com';
               if (key === 'FRONTEND_URL') return 'http://localhost:5173';
               return undefined;
             },

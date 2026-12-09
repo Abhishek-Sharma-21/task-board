@@ -1,7 +1,6 @@
 ﻿import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -33,6 +32,7 @@ import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly verificationOtpTtlMs = 10 * 60 * 1000;
+  private readonly verificationOtpResendCooldownMs = 60 * 1000;
   private readonly verificationOtpMaxAttempts = 5;
 
   constructor(
@@ -59,6 +59,22 @@ export class AuthService {
     await this.emailService.sendVerificationOtpEmail(user.email, otp, user.emailVerificationOtpExpiresAt);
   }
 
+  private async issueVerificationOtpIfNeeded(user: UserEntity) {
+    const lastIssuedAt =
+      user.emailVerificationOtpHash && user.emailVerificationOtpExpiresAt
+        ? user.emailVerificationOtpExpiresAt.getTime() - this.verificationOtpTtlMs
+        : null;
+
+    if (
+      lastIssuedAt !== null &&
+      Date.now() - lastIssuedAt < this.verificationOtpResendCooldownMs
+    ) {
+      return;
+    }
+
+    await this.issueVerificationOtp(user);
+  }
+
   // LOGIN
   public async signin(dto: SignInDto) {
     const { email, password } = dto;
@@ -83,7 +99,14 @@ export class AuthService {
     }
 
     if (!existUser.isEmailVerified) {
-      throw new ForbiddenException('Please verify your email before logging in');
+      await this.issueVerificationOtpIfNeeded(existUser);
+
+      return {
+        status: 'EMAIL_VERIFICATION_REQUIRED',
+        message: 'Email verification required. Please enter the OTP sent to your email.',
+        requiresEmailVerification: true,
+        email: existUser.email,
+      };
     }
 
     // 3. Generate access token

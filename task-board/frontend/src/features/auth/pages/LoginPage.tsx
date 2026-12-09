@@ -28,7 +28,11 @@ export function LoginPage() {
           return;
         }
       }
-      await login({ email, password });
+      const loginResult = await login({ email, password });
+      if (loginResult.requiresEmailVerification) {
+        navigate(`/verify-email?email=${encodeURIComponent(email)}`);
+        return;
+      }
       onSuccess();
     } catch {
       // store handles error

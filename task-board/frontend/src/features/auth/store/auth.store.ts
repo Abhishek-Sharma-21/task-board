@@ -12,7 +12,7 @@ interface AuthState {
   initialized: boolean;
   pendingVerificationEmail: string | null;
   register: (input: { name: string; email: string; password: string }) => Promise<{ requiresEmailVerification: boolean; email: string }>;
-  login: (input: { email: string; password: string }) => Promise<void>;
+  login: (input: { email: string; password: string }) => Promise<{ requiresEmailVerification: boolean }>;
   verifyEmail: (input: { email: string; otp: string }) => Promise<void>;
   resendVerification: (email: string) => Promise<void>;
   refresh: () => Promise<void>;
@@ -100,6 +100,16 @@ export const useAuthStore = create<AuthState>()(
         set({ loading: true, error: null });
         try {
           const data = await authApi.login(input);
+
+          if (data.requiresEmailVerification) {
+            set({
+              loading: false,
+              error: null,
+              pendingVerificationEmail: input.email,
+            });
+            return { requiresEmailVerification: true };
+          }
+
           const accessToken = data.accessToken ?? null;
           set({
             loading: false,
@@ -109,6 +119,7 @@ export const useAuthStore = create<AuthState>()(
             pendingVerificationEmail: null,
           });
           get().startRefreshTimer();
+          return { requiresEmailVerification: false };
         } catch (err) {
           set({ loading: false, error: err instanceof Error ? err.message : 'Login failed' });
           throw err;

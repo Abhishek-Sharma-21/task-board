@@ -4,38 +4,56 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import nodemailer, { type Transporter } from 'nodemailer';
+
+const BREVO_SEND_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+const BREVO_ACCOUNT_ENDPOINT = 'https://api.brevo.com/v3/account';
+const BREVO_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
-  private readonly transporter: Transporter;
+  private readonly apiKey: string;
+  private readonly senderEmail: string;
+  private readonly senderName: string;
 
   constructor(private readonly configService: ConfigService) {
-    const email = this.configService.get<string>('MAIL_USER');
-    const password = this.configService.get<string>('MAIL_PASSWORD');
+    this.apiKey = this.configService.get<string>('BREVO_API_KEY') ?? '';
+    this.senderEmail = this.configService.get<string>('MAIL_FROM') ?? '';
+    this.senderName =
+      this.configService.get<string>('MAIL_FROM_NAME') ?? 'Task Board';
 
-    if (!email || !password) {
-      throw new Error('MAIL_USER or MAIL_PASSWORD is missing');
+    if (!this.apiKey || !this.senderEmail) {
+      throw new Error('BREVO_API_KEY or MAIL_FROM is missing');
     }
-
-    this.transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: email,
-        pass: password,
-      },
-    });
   }
 
   async sendEmail(to: string, subject: string, html: string) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), BREVO_TIMEOUT_MS);
+
     try {
-      const result = await this.transporter.sendMail({
-        from: this.configService.get<string>('MAIL_USER'),
-        to,
-        subject,
-        html,
+      const response = await fetch(BREVO_SEND_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'api-key': this.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { email: this.senderEmail, name: this.senderName },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+        }),
+        signal: controller.signal,
       });
+
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(`Brevo API error ${response.status}: ${detail}`);
+      }
+
+      const result = (await response.json()) as { messageId?: string };
 
       this.logger.log(`Email sent successfully to ${to}`);
 
@@ -47,6 +65,8 @@ export class EmailService {
       this.logger.error('Failed to send email', error);
 
       throw new InternalServerErrorException('Unable to send email');
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -273,16 +293,29 @@ export class EmailService {
   }
 
   async verifyConnection() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), BREVO_TIMEOUT_MS);
+
     try {
-      await this.transporter.verify();
+      const response = await fetch(BREVO_ACCOUNT_ENDPOINT, {
+        method: 'GET',
+        headers: { 'api-key': this.apiKey, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Brevo API error ${response.status}`);
+      }
 
       return {
-        message: 'Gmail SMTP connection successful',
+        message: 'Brevo API connection successful',
       };
     } catch (error) {
-      this.logger.error('Gmail SMTP connection failed', error);
+      this.logger.error('Brevo API connection failed', error);
 
-      throw new InternalServerErrorException('Gmail SMTP connection failed');
+      throw new InternalServerErrorException('Brevo API connection failed');
+    } finally {
+      clearTimeout(timeout);
     }
   }
 }

@@ -9,6 +9,8 @@
 
 export interface AuthResponse {
   message?: string;
+  status?: string;
+  email?: string;
   user?: AuthUser;
   accessToken?: string;
   refreshTokenExpiresAt?: string;

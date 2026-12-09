@@ -39,6 +39,11 @@ export class AuthController {
     @Body() signInDto: SignInDto,
   ) {
     const result = await this.authService.signin(signInDto);
+
+    if ('requiresEmailVerification' in result) {
+      return result;
+    }
+
     response.cookie(
       'task-board_refreshToken',
       result.refreshToken,
