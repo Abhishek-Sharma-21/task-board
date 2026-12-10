@@ -3,6 +3,7 @@
   ForbiddenException,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -11,9 +12,14 @@ import { Repository } from 'typeorm';
 import { Project } from './entities/project.entity.js';
 
 import {
+  Organization,
+  WorkspaceType,
+} from '../organizations/entities/organization.entity.js';
+import {
   OrganizationMember,
   OrganizationRole,
 } from '../organizations/entities/organization-member.entity.js';
+import { ProjectAccessService } from './project-access.service.js';
 
 import {
   ProjectMember,
@@ -45,6 +51,13 @@ export class ProjectsService {
 
     @InjectRepository(BoardColumn)
     private readonly boardColumnRepo: Repository<BoardColumn>,
+
+    @Optional()
+    private readonly projectAccessService?: ProjectAccessService,
+
+    @Optional()
+    @InjectRepository(Organization)
+    private readonly orgRepo?: Repository<Organization>,
   ) {}
 
   // CREATE PROJECT
@@ -223,8 +236,51 @@ export class ProjectsService {
     };
   }
 
+  // GET SHARED WITH ME PROJECTS
+  public async getSharedWithMeProjects(userId: string) {
+    const memberships = await this.projectMemberRepo.find({
+      where: { userId },
+      relations: {
+        project: {
+          organization: true,
+        },
+      },
+      order: { joinedAt: 'DESC' },
+    });
+
+    const shared = memberships.filter((pm) => {
+      const org = pm.project?.organization;
+      if (!pm.project || !org) return false;
+      return org.workspaceType === WorkspaceType.PERSONAL && org.ownerId !== userId;
+    });
+
+    return {
+      data: shared.map((pm) => ({
+        id: pm.project.id,
+        organizationId: pm.project.organizationId,
+        workspaceName: pm.project.organization.name,
+        workspaceType: pm.project.organization.workspaceType,
+        ownerId: pm.project.organization.ownerId,
+        name: pm.project.name,
+        description: pm.project.description,
+        status: pm.project.status,
+        priority: pm.project.priority,
+        startDate: pm.project.startDate,
+        dueDate: pm.project.dueDate,
+        archivedAt: pm.project.archivedAt,
+        role: pm.role,
+        joinedAt: pm.joinedAt,
+      })),
+    };
+  }
+
   // GET PROJECT BY ID
   public async getProjectById(projectId: string, userId: string) {
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanReadProject(projectId, userId);
+      return ctx.project;
+    }
+
     // 1. Find project
     const project = await this.projectRepo.findOne({
       where: {
@@ -279,39 +335,52 @@ export class ProjectsService {
     userId: string,
     dto: UpdateProjectDto,
   ) {
-    // 1. Find project
-    const project = await this.projectRepo.findOne({
-      where: {
-        id: projectId,
-      },
-    });
-
-    if (!project) {
-      throw new NotFoundException('Project not found');
-    }
-
-    // 2. Check organization membership
-    const membership = await this.organizationMemberRepo.findOne({
-      where: {
-        organizationId: project.organizationId,
-        userId,
-      },
-    });
-
-    if (!membership) {
-      throw new ForbiddenException(
-        'You are not allowed to update this project',
-      );
-    }
-
-    // 3. Only Owner and Admin can update
-    if (
-      membership.role !== OrganizationRole.OWNER &&
-      membership.role !== OrganizationRole.ADMIN
-    ) {
-      throw new ForbiddenException(
-        'Only organization Owner and Admin can update projects',
-      );
+    let project: Project;
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.resolveContext(projectId, userId);
+      if (ctx.isPersonal) {
+        const canManagePersonal =
+          ctx.isPersonalOwner ||
+          (ctx.projectMembership &&
+            [ProjectRole.MANAGER, ProjectRole.ADMIN].includes(
+              ctx.projectMembership.role,
+            ));
+        if (!canManagePersonal) {
+          throw new ForbiddenException(
+            'Only personal project owner or Manager/Admin can update this project',
+          );
+        }
+      } else if (
+        !ctx.orgMembership ||
+        ![OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(
+          ctx.orgMembership.role,
+        )
+      ) {
+        throw new ForbiddenException(
+          'Only organization Owner and Admin can update projects',
+        );
+      }
+      project = ctx.project;
+    } else {
+      const found = await this.projectRepo.findOne({ where: { id: projectId } });
+      if (!found) {
+        throw new NotFoundException('Project not found');
+      }
+      const membership = await this.organizationMemberRepo.findOne({
+        where: { organizationId: found.organizationId, userId },
+      });
+      if (!membership) {
+        throw new ForbiddenException('You are not allowed to update this project');
+      }
+      if (
+        membership.role !== OrganizationRole.OWNER &&
+        membership.role !== OrganizationRole.ADMIN
+      ) {
+        throw new ForbiddenException(
+          'Only organization Owner and Admin can update projects',
+        );
+      }
+      project = found;
     }
 
     // 4. Validate dates
@@ -355,39 +424,33 @@ export class ProjectsService {
 
   // DELETE PROJECT
   public async deleteProject(projectId: string, userId: string) {
-    // 1. Find project
-    const project = await this.projectRepo.findOne({
-      where: {
-        id: projectId,
-      },
-    });
-
-    if (!project) {
-      throw new NotFoundException('Project not found');
-    }
-
-    // 2. Check organization membership
-    const membership = await this.organizationMemberRepo.findOne({
-      where: {
-        organizationId: project.organizationId,
+    let project: Project;
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanDeleteProject(
+        projectId,
         userId,
-      },
-    });
-
-    if (!membership) {
-      throw new ForbiddenException(
-        'You are not allowed to delete this project',
       );
-    }
-
-    // 3. Only Owner and Admin can delete
-    if (
-      membership.role !== OrganizationRole.OWNER &&
-      membership.role !== OrganizationRole.ADMIN
-    ) {
-      throw new ForbiddenException(
-        'Only organization Owner and Admin can delete projects',
-      );
+      project = ctx.project;
+    } else {
+      const found = await this.projectRepo.findOne({ where: { id: projectId } });
+      if (!found) {
+        throw new NotFoundException('Project not found');
+      }
+      const membership = await this.organizationMemberRepo.findOne({
+        where: { organizationId: found.organizationId, userId },
+      });
+      if (!membership) {
+        throw new ForbiddenException('You are not allowed to delete this project');
+      }
+      if (
+        membership.role !== OrganizationRole.OWNER &&
+        membership.role !== OrganizationRole.ADMIN
+      ) {
+        throw new ForbiddenException(
+          'Only organization Owner and Admin can delete projects',
+        );
+      }
+      project = found;
     }
 
     // 4. Delete project

@@ -56,6 +56,18 @@ export class OrganizationsController {
     return this.organizationsService.getUserOrganizations(userId, query);
   }
 
+  @Get('workspaces')
+  @UseGuards(JwtGuard)
+  public async getWorkspaces(@Req() request: AuthenticatedRequest) {
+    return this.organizationsService.getWorkspaces(request.user.sub);
+  }
+
+  @Get('personal')
+  @UseGuards(JwtGuard)
+  public async getPersonalWorkspace(@Req() request: AuthenticatedRequest) {
+    return this.organizationsService.ensurePersonalWorkspace(request.user.sub);
+  }
+
   @Patch(':id')
   @UseGuards(JwtGuard)
   public async updateOrganization(

@@ -1,5 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { InvitationsListSkeleton } from '../../../components/ui/Skeleton';
+import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { organizationApi } from '../api/organization.api';
 import { useOrganizationStore } from '../store/organization.store';
@@ -75,11 +77,14 @@ export function ReceivedInvitationsPage() {
     setActionNotice(null);
     try {
       await organizationApi.acceptInvitation(id, token);
+      toast.success('Invitation accepted');
       await fetchOrganizations({ limit: 100, sortBy: 'createdAt', sortOrder: 'DESC' });
       if (requestedInvitationId === id) clearRequestedAction();
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to accept invitation');
+      const msg = err instanceof Error ? err.message : 'Failed to accept invitation';
+      setError(msg);
+      toast.error('Failed to accept invitation', msg);
     } finally {
       setBusyId(null);
     }
@@ -91,10 +96,13 @@ export function ReceivedInvitationsPage() {
     setActionNotice(null);
     try {
       await organizationApi.rejectInvitation(id, token);
+      toast.info('Invitation declined');
       if (requestedInvitationId === id) clearRequestedAction();
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reject invitation');
+      const msg = err instanceof Error ? err.message : 'Failed to reject invitation';
+      setError(msg);
+      toast.error('Failed to reject invitation', msg);
     } finally {
       setBusyId(null);
     }
@@ -148,7 +156,7 @@ export function ReceivedInvitationsPage() {
 
       <div style={{ display: 'grid', gap: 10 }}>
         {loading ? (
-          <div style={{ color: '#6A6E85' }}>Loading invitations...</div>
+          <InvitationsListSkeleton count={3} />
         ) : invitations.length === 0 ? (
           <div style={{ color: '#6A6E85', background: '#fff', border: '1px solid #E7E5E0', borderRadius: 12, padding: 16 }}>
             No pending invitations.

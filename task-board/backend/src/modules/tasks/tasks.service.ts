@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
@@ -20,6 +21,10 @@ import {
 import { Board } from '../boards/entities/board.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
 import {
+  Organization,
+  WorkspaceType,
+} from '../organizations/entities/organization.entity.js';
+import {
   OrganizationMember,
   OrganizationRole,
 } from '../organizations/entities/organization-member.entity.js';
@@ -27,6 +32,7 @@ import {
   ProjectMember,
   ProjectRole,
 } from '../projects/entities/project-member.entity.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
@@ -36,6 +42,8 @@ import { CreateTaskLabelDto } from './dto/create-task-label.dto.js';
 import { UpdateTaskLabelDto } from './dto/update-task-label.dto.js';
 import { AssignTaskLabelsDto } from './dto/assign-task-labels.dto.js';
 import { AddTaskDependencyDto } from './dto/add-task-dependency.dto.js';
+import { NotificationCategory } from '../notifications/notification.constants.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class TasksService {
@@ -75,6 +83,16 @@ export class TasksService {
 
     @InjectDataSource()
     private readonly dataSource: DataSource,
+
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
+
+    @Optional()
+    private readonly projectAccessService?: ProjectAccessService,
+
+    @Optional()
+    @InjectRepository(Organization)
+    private readonly orgRepo?: Repository<Organization>,
   ) {}
 
   private async findProject(projectId: string): Promise<Project> {
@@ -133,12 +151,48 @@ export class TasksService {
     return board;
   }
 
+  private async resolveProjectReadAccess(
+    projectId: string,
+    userId: string,
+  ): Promise<Project> {
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanReadProject(
+        projectId,
+        userId,
+      );
+      return ctx.project;
+    }
+    const project = await this.findProject(projectId);
+    await this.checkProjectReadAccess(project, userId);
+    return project;
+  }
+
+  private async resolveProjectWriteAccess(
+    projectId: string,
+    userId: string,
+  ): Promise<Project> {
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanWriteTasks(
+        projectId,
+        userId,
+      );
+      return ctx.project;
+    }
+    const project = await this.findProject(projectId);
+    await this.checkProjectWriteAccess(project, userId);
+    return project;
+  }
+
   // Read access: org OWNER/ADMIN can read all projects; other org members must be
   // assigned to the project (consistent with ProjectsService.getProjectById).
   private async checkProjectReadAccess(
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanReadProject(project.id, userId);
+      return;
+    }
     const membership = await this.organizationMemberRepo.findOne({
       where: { organizationId: project.organizationId, userId },
     });
@@ -168,6 +222,10 @@ export class TasksService {
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanWriteTasks(project.id, userId);
+      return;
+    }
     const orgMembership = await this.organizationMemberRepo.findOne({
       where: { organizationId: project.organizationId, userId },
     });
@@ -205,15 +263,39 @@ export class TasksService {
 
   // --- Cross-project tasks & workspace dashboard for current user ---
 
-  private async loadWorkspaceOverviewData(userId: string) {
-    const orgMemberships = await this.organizationMemberRepo.find({
+  private async loadWorkspaceOverviewData(
+    userId: string,
+    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+  ) {
+    const allOrgMemberships = await this.organizationMemberRepo.find({
       where: { userId },
       relations: { organization: true },
       order: { joinedAt: 'DESC' },
     });
+
+    const orgMemberships = allOrgMemberships.filter((m) => {
+      if (!m.organization) return false;
+      if (filter?.organizationId && m.organizationId !== filter.organizationId) {
+        return false;
+      }
+      if (
+        filter?.workspaceType &&
+        m.organization.workspaceType &&
+        m.organization.workspaceType !== filter.workspaceType
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (filter?.organizationId && orgMemberships.length === 0) {
+      throw new ForbiddenException('You do not have access to this workspace');
+    }
+
     if (orgMemberships.length === 0) {
       return {
         orgMemberships: [],
+        userProjectMemberships: [],
         projects: [],
         boards: [],
         columns: [],
@@ -222,14 +304,40 @@ export class TasksService {
     }
 
     const orgIds = orgMemberships.map((m) => m.organizationId);
-    const projects = await this.projectRepo.find({
-      where: { organizationId: In(orgIds) },
-      order: { updatedAt: 'DESC' },
-    });
+    const [allProjects, userProjectMemberships] = await Promise.all([
+      this.projectRepo.find({
+        where: { organizationId: In(orgIds) },
+        order: { updatedAt: 'DESC' },
+      }),
+      this.projectMemberRepo?.find?.({
+        where: { userId },
+        relations: { project: { organization: true } },
+      }) ?? Promise.resolve([]),
+    ]);
+
+    // Respect org-level project assignment policy: Org MEMBER only sees assigned projects
+    const adminOrgIds = new Set(
+      orgMemberships
+        .filter((m) =>
+          [OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(m.role),
+        )
+        .map((m) => m.organizationId),
+    );
+    const assignedProjectIds = new Set(
+      userProjectMemberships.map((pm) => pm.projectId),
+    );
+
+    const projects =
+      userProjectMemberships.length > 0 || allProjects.some((p) => !adminOrgIds.has(p.organizationId))
+        ? allProjects.filter(
+            (p) => adminOrgIds.has(p.organizationId) || assignedProjectIds.has(p.id),
+          )
+        : allProjects;
 
     if (projects.length === 0) {
       return {
         orgMemberships,
+        userProjectMemberships,
         projects: [],
         boards: [],
         columns: [],
@@ -246,6 +354,7 @@ export class TasksService {
     if (boards.length === 0) {
       return {
         orgMemberships,
+        userProjectMemberships,
         projects,
         boards: [],
         columns: [],
@@ -264,7 +373,14 @@ export class TasksService {
       }),
     ]);
 
-    return { orgMemberships, projects, boards, columns, tasks };
+    return {
+      orgMemberships,
+      userProjectMemberships,
+      projects,
+      boards,
+      columns,
+      tasks,
+    };
   }
 
   private async enrichTasksWithContext(
@@ -284,7 +400,7 @@ export class TasksService {
     const boardMap = new Map(boards.map((b) => [b.id, b]));
     const columnMap = new Map(columns.map((c) => [c.id, c]));
 
-    const formatted = await Promise.all(tasks.map((t) => this.formatTask(t)));
+    const formatted = await this.formatTasks(tasks);
     return formatted.map((task) => {
       const project = projectMap.get(task.projectId);
       const org = project ? orgMap.get(project.organizationId) : undefined;
@@ -294,6 +410,7 @@ export class TasksService {
         ...task,
         organizationId: project?.organizationId ?? '',
         organizationName: org?.name ?? 'Organization',
+        workspaceType: org?.workspaceType ?? WorkspaceType.ORGANIZATION,
         projectName: project?.name ?? 'Project',
         boardName: board?.name ?? 'Board',
         columnName: column?.name ?? 'Column',
@@ -302,9 +419,12 @@ export class TasksService {
     });
   }
 
-  async getMyTasks(userId: string) {
+  async getMyTasks(
+    userId: string,
+    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+  ) {
     const { orgMemberships, projects, boards, columns, tasks } =
-      await this.loadWorkspaceOverviewData(userId);
+      await this.loadWorkspaceOverviewData(userId, filter);
     return this.enrichTasksWithContext(
       tasks,
       orgMemberships,
@@ -314,9 +434,12 @@ export class TasksService {
     );
   }
 
-  async getDashboardOverview(userId: string) {
+  async getDashboardOverview(
+    userId: string,
+    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+  ) {
     const { orgMemberships, projects, boards, columns, tasks } =
-      await this.loadWorkspaceOverviewData(userId);
+      await this.loadWorkspaceOverviewData(userId, filter);
 
     const enrichedTasks = await this.enrichTasksWithContext(
       tasks,
@@ -398,6 +521,7 @@ export class TasksService {
           id: m.organization.id,
           name: m.organization.name,
           description: m.organization.description,
+          workspaceType: m.organization.workspaceType,
           role: m.role,
           joinedAt: m.joinedAt,
           projectCount: projectCountByOrg.get(m.organization.id) ?? 0,
@@ -409,6 +533,9 @@ export class TasksService {
         organizationId: project.organizationId,
         organizationName:
           orgMap.get(project.organizationId)?.name ?? 'Organization',
+        workspaceType:
+          orgMap.get(project.organizationId)?.workspaceType ??
+          WorkspaceType.ORGANIZATION,
         name: project.name,
         description: project.description,
         status: project.status,
@@ -428,6 +555,9 @@ export class TasksService {
           projectName: project?.name ?? 'Project',
           organizationId: orgId,
           organizationName: (orgId ? orgMap.get(orgId)?.name : undefined) ?? 'Organization',
+          workspaceType:
+            (orgId ? orgMap.get(orgId)?.workspaceType : undefined) ??
+            WorkspaceType.ORGANIZATION,
           name: board.name,
           description: board.description,
           isDefault: board.isDefault,
@@ -441,6 +571,111 @@ export class TasksService {
     };
   }
 
+  /** Aggregated Personal My Space hub: private personal tasks/projects + assigned org tasks + workload stats. */
+  async getMySpace(userId: string) {
+    const overview = await this.loadWorkspaceOverviewData(userId);
+    let personalWorkspace: Organization | null =
+      overview.orgMemberships.find(
+        (m) => m.organization?.workspaceType === WorkspaceType.PERSONAL,
+      )?.organization ?? null;
+
+    if (!personalWorkspace && this.orgRepo) {
+      personalWorkspace = await this.orgRepo.findOne({
+        where: { ownerId: userId, workspaceType: WorkspaceType.PERSONAL },
+      });
+      if (!personalWorkspace) {
+        personalWorkspace = await this.orgRepo.save(
+          this.orgRepo.create({
+            name: 'My Space',
+            description: 'Personal workspace',
+            workspaceType: WorkspaceType.PERSONAL,
+            ownerId: userId,
+          }),
+        );
+        await this.organizationMemberRepo.save(
+          this.organizationMemberRepo.create({
+            userId,
+            organizationId: personalWorkspace.id,
+            role: OrganizationRole.OWNER,
+          }),
+        );
+      }
+    }
+
+    const enrichedTasks = await this.enrichTasksWithContext(
+      overview.tasks,
+      overview.orgMemberships,
+      overview.projects,
+      overview.boards,
+      overview.columns,
+    );
+
+    const personalProjects = personalWorkspace
+      ? overview.projects.filter((p) => p.organizationId === personalWorkspace.id)
+      : [];
+    const personalProjectIds = new Set(personalProjects.map((p) => p.id));
+
+    const personalTasks = enrichedTasks.filter((t) =>
+      personalProjectIds.has(t.projectId),
+    );
+    const assignedOrgTasks = enrichedTasks.filter(
+      (t) =>
+        !personalProjectIds.has(t.projectId) &&
+        t.workspaceType === WorkspaceType.ORGANIZATION &&
+        t.assignees.some((a) => a.id === userId),
+    );
+
+    const trackedTasks = [...personalTasks, ...assignedOrgTasks];
+    const now = Date.now();
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    const completedCount = trackedTasks.filter(
+      (t) => t.columnType === BoardColumnType.DONE,
+    ).length;
+    const pendingCount = trackedTasks.length - completedCount;
+    const overdueCount = trackedTasks.filter(
+      (t) =>
+        t.columnType !== BoardColumnType.DONE &&
+        t.dueDate &&
+        new Date(t.dueDate).getTime() < now,
+    ).length;
+    const dueSoonCount = trackedTasks.filter((t) => {
+      if (t.columnType === BoardColumnType.DONE || !t.dueDate) return false;
+      const due = new Date(t.dueDate).getTime();
+      return due >= now && due <= now + threeDaysMs;
+    }).length;
+
+    const projectMemberships = overview.userProjectMemberships;
+    const sharedWithMeCount = projectMemberships.filter(
+      (pm) =>
+        pm.project?.organization?.workspaceType === WorkspaceType.PERSONAL &&
+        pm.project.organization.ownerId !== userId,
+    ).length;
+
+    return {
+      personalWorkspace: personalWorkspace
+        ? {
+            id: personalWorkspace.id,
+            name: personalWorkspace.name,
+            description: personalWorkspace.description,
+            workspaceType: personalWorkspace.workspaceType,
+          }
+        : null,
+      personalProjects,
+      personalTasks,
+      assignedOrgTasks,
+      sharedWithMeCount,
+      stats: {
+        personalProjectsCount: personalProjects.length,
+        totalPersonalTasks: personalTasks.length,
+        totalAssignedOrgTasks: assignedOrgTasks.length,
+        completedCount,
+        pendingCount,
+        overdueCount,
+        dueSoonCount,
+      },
+    };
+  }
+
   // --- Task CRUD ---
 
   async createTask(
@@ -449,8 +684,7 @@ export class TasksService {
     userId: string,
     dto: CreateTaskDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const column = await this.findBoardColumn(dto.boardColumnId);
@@ -500,12 +734,26 @@ export class TasksService {
     const savedTask = await this.taskRepo.save(task);
 
     if (dto.assigneeIds && dto.assigneeIds.length > 0) {
-      await this.assignUsersToTask(
+      const addedAssignees = await this.assignUsersToTask(
         savedTask.id,
         dto.assigneeIds,
         userId,
         project.organizationId,
       );
+      if (addedAssignees.length > 0) {
+        await this.notificationsService?.emitToUsers({
+          actorId: userId,
+          recipientIds: addedAssignees,
+          organizationId: project.organizationId,
+          projectId,
+          boardId,
+          taskId: savedTask.id,
+          type: NotificationCategory.TASK_ASSIGNED,
+          title: `Task assigned: ${savedTask.title}`,
+          message: `You were assigned to "${savedTask.title}" in ${project.name}.`,
+          actionUrl: `/organizations/${project.organizationId}/projects/${projectId}/board?boardId=${boardId}`,
+        });
+      }
     }
 
     if (dto.labelIds && dto.labelIds.length > 0) {
@@ -522,14 +770,16 @@ export class TasksService {
     boardColumnId?: string,
     mineOnly = false,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectReadAccess(project, userId);
-    await this.verifyBoardInProject(projectId, boardId);
+    await this.resolveProjectReadAccess(projectId, userId);
+
+    const [, column] = await Promise.all([
+      this.verifyBoardInProject(projectId, boardId),
+      boardColumnId ? this.findBoardColumn(boardColumnId) : Promise.resolve(null),
+    ]);
 
     const where: Record<string, unknown> = { boardId };
     if (boardColumnId) {
-      const column = await this.findBoardColumn(boardColumnId);
-      if (column.boardId !== boardId) {
+      if (!column || column.boardId !== boardId) {
         throw new NotFoundException('Column not found in this board');
       }
       where.boardColumnId = boardColumnId;
@@ -540,7 +790,7 @@ export class TasksService {
       order: { position: 'ASC', createdAt: 'DESC' },
     });
 
-    const formatted = await Promise.all(tasks.map((t) => this.formatTask(t)));
+    const formatted = await this.formatTasks(tasks);
     if (!mineOnly) {
       return formatted;
     }
@@ -558,11 +808,12 @@ export class TasksService {
     taskId: string,
     userId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectReadAccess(project, userId);
-    await this.verifyBoardInProject(projectId, boardId);
+    await this.resolveProjectReadAccess(projectId, userId);
+    const [, task] = await Promise.all([
+      this.verifyBoardInProject(projectId, boardId),
+      this.findTask(taskId),
+    ]);
 
-    const task = await this.findTask(taskId);
     if (task.boardId !== boardId) {
       throw new NotFoundException('Task not found in this board');
     }
@@ -577,8 +828,7 @@ export class TasksService {
     userId: string,
     dto: UpdateTaskDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -645,6 +895,40 @@ export class TasksService {
     }
 
     const savedTask = await this.taskRepo.save(task);
+
+    const mentionText = [dto.title, dto.description].filter(Boolean).join(' ');
+    if (mentionText.includes('@') && this.notificationsService) {
+      const orgMembers = await this.organizationMemberRepo.find({
+        where: { organizationId: project.organizationId },
+        relations: { user: true },
+      });
+      const lower = mentionText.toLowerCase();
+      const mentionedIds = orgMembers
+        .filter((m) => {
+          const emailHandle = m.user?.email?.split('@')[0]?.toLowerCase();
+          const nameToken = m.user?.name?.trim().toLowerCase();
+          return Boolean(
+            (emailHandle && lower.includes(`@${emailHandle}`)) ||
+              (nameToken && lower.includes(`@${nameToken}`)),
+          );
+        })
+        .map((m) => m.userId);
+      if (mentionedIds.length > 0) {
+        await this.notificationsService.emitToUsers({
+          actorId: userId,
+          recipientIds: mentionedIds,
+          organizationId: project.organizationId,
+          projectId,
+          boardId,
+          taskId: savedTask.id,
+          type: NotificationCategory.MENTIONED,
+          title: `Mentioned in "${savedTask.title}"`,
+          message: `You were mentioned on task "${savedTask.title}" in ${project.name}.`,
+          actionUrl: `/organizations/${project.organizationId}/projects/${projectId}/board?boardId=${boardId}`,
+        });
+      }
+    }
+
     return this.formatTask(savedTask);
   }
 
@@ -654,8 +938,7 @@ export class TasksService {
     taskId: string,
     userId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -694,8 +977,7 @@ export class TasksService {
     userId: string,
     dto: MoveTaskDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -759,7 +1041,43 @@ export class TasksService {
       }
     });
 
-    return this.formatTask(await this.findTask(taskId));
+    const movedTask = await this.findTask(taskId);
+    if (!isSameColumn && this.notificationsService) {
+      const [assignees, projectAdmins, orgAdmins] = await Promise.all([
+        this.taskAssigneeRepo.find({ where: { taskId } }),
+        this.projectMemberRepo.find({
+          where: {
+            projectId,
+            role: In([ProjectRole.MANAGER, ProjectRole.ADMIN]),
+          },
+        }),
+        this.organizationMemberRepo.find({
+          where: {
+            organizationId: project.organizationId,
+            role: In([OrganizationRole.OWNER, OrganizationRole.ADMIN]),
+          },
+        }),
+      ]);
+      await this.notificationsService.emitToUsers({
+        actorId: userId,
+        recipientIds: [
+          task.createdById,
+          ...assignees.map((a) => a.userId),
+          ...projectAdmins.map((pm) => pm.userId),
+          ...orgAdmins.map((om) => om.userId),
+        ],
+        organizationId: project.organizationId,
+        projectId,
+        boardId,
+        taskId,
+        type: NotificationCategory.TASK_STATUS_CHANGED,
+        title: `Task moved to ${targetColumn.name}`,
+        message: `"${task.title}" was moved to ${targetColumn.name} in ${project.name}.`,
+        actionUrl: `/organizations/${project.organizationId}/projects/${projectId}/board?boardId=${boardId}`,
+      });
+    }
+
+    return this.formatTask(movedTask);
   }
 
   // --- Assignees ---
@@ -769,23 +1087,43 @@ export class TasksService {
     userIds: string[],
     assignedById: string,
     organizationId: string,
-  ) {
+  ): Promise<string[]> {
     const uniqueUserIds = [...new Set(userIds)];
-    if (uniqueUserIds.length === 0) return;
+    if (uniqueUserIds.length === 0) return [];
 
     const users = await this.userRepo.findBy({ id: In(uniqueUserIds) });
     if (users.length !== uniqueUserIds.length) {
       throw new NotFoundException('One or more users not found');
     }
 
-    const organizationMembers = await this.organizationMemberRepo.findBy({
-      organizationId,
-      userId: In(uniqueUserIds),
-    });
-    if (organizationMembers.length !== uniqueUserIds.length) {
-      throw new BadRequestException(
-        'One or more users are not members of this organization',
-      );
+    const org = this.orgRepo
+      ? await this.orgRepo.findOne({ where: { id: organizationId } })
+      : null;
+
+    if (org?.workspaceType === WorkspaceType.PERSONAL) {
+      const task = await this.findTask(taskId);
+      const projectMembers = await this.projectMemberRepo.findBy({
+        projectId: task.projectId,
+        userId: In(uniqueUserIds),
+      });
+      const memberIds = new Set(projectMembers.map((pm) => pm.userId));
+      memberIds.add(org.ownerId);
+      const allEligible = uniqueUserIds.every((uid) => memberIds.has(uid));
+      if (!allEligible) {
+        throw new BadRequestException(
+          'One or more users are not members of this project',
+        );
+      }
+    } else {
+      const organizationMembers = await this.organizationMemberRepo.findBy({
+        organizationId,
+        userId: In(uniqueUserIds),
+      });
+      if (organizationMembers.length !== uniqueUserIds.length) {
+        throw new BadRequestException(
+          'One or more users are not members of this organization',
+        );
+      }
     }
 
     const existing = await this.taskAssigneeRepo.find({ where: { taskId } });
@@ -800,6 +1138,7 @@ export class TasksService {
       });
       await this.taskAssigneeRepo.save(assignment);
     }
+    return toAssign;
   }
 
   private async assignLabelsToTask(
@@ -844,8 +1183,7 @@ export class TasksService {
     userId: string,
     dto: AssignTaskDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -853,12 +1191,27 @@ export class TasksService {
       throw new NotFoundException('Task not found in this board');
     }
 
-    await this.assignUsersToTask(
+    const newlyAssigned = await this.assignUsersToTask(
       taskId,
       dto.assignees.map((a) => a.userId),
       userId,
       project.organizationId,
     );
+
+    if (newlyAssigned.length > 0) {
+      await this.notificationsService?.emitToUsers({
+        actorId: userId,
+        recipientIds: newlyAssigned,
+        organizationId: project.organizationId,
+        projectId,
+        boardId,
+        taskId,
+        type: NotificationCategory.TASK_ASSIGNED,
+        title: `Task assigned: ${task.title}`,
+        message: `You were assigned to "${task.title}" in ${project.name}.`,
+        actionUrl: `/organizations/${project.organizationId}/projects/${projectId}/board?boardId=${boardId}`,
+      });
+    }
 
     return this.formatTask(await this.findTask(taskId));
   }
@@ -870,8 +1223,7 @@ export class TasksService {
     userId: string,
     assigneeUserId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -993,8 +1345,7 @@ export class TasksService {
     userId: string,
     dto: AssignTaskLabelsDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -1014,8 +1365,7 @@ export class TasksService {
     labelId: string,
     userId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -1037,8 +1387,7 @@ export class TasksService {
     userId: string,
     dto: AddTaskDependencyDto,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -1114,8 +1463,7 @@ export class TasksService {
     dependsOnTaskId: string,
     userId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.resolveProjectWriteAccess(projectId, userId);
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -1133,68 +1481,123 @@ export class TasksService {
 
   // --- Formatting ---
 
-  private async formatTask(task: Task) {
-    const [assignees, labels, dependencies, subtasks] = await Promise.all([
-      this.taskAssigneeRepo.find({ where: { taskId: task.id } }),
-      this.taskLabelAssignmentRepo.find({ where: { taskId: task.id } }),
-      this.taskDependencyRepo.find({ where: { taskId: task.id } }),
+  private async formatTasks(tasks: Task[]) {
+    if (tasks.length === 0) {
+      return [];
+    }
+
+    const taskIds = tasks.map((t) => t.id);
+    const [assignees, labelAssignments, dependencies, subtasks] = await Promise.all([
+      this.taskAssigneeRepo.find({ where: { taskId: In(taskIds) } }),
+      this.taskLabelAssignmentRepo.find({ where: { taskId: In(taskIds) } }),
+      this.taskDependencyRepo.find({ where: { taskId: In(taskIds) } }),
       this.taskRepo.find({
-        where: { parentTaskId: task.id },
+        where: { parentTaskId: In(taskIds) },
         order: { position: 'ASC', createdAt: 'ASC' },
       }),
     ]);
 
-    const assigneeUserIds = assignees.map((a) => a.userId);
-    const assigneeUsers =
+    const assigneeUserIds = Array.from(new Set(assignees.map((a) => a.userId)));
+    const labelIds = Array.from(new Set(labelAssignments.map((l) => l.labelId)));
+
+    const [assigneeUsers, labelEntities] = await Promise.all([
       assigneeUserIds.length > 0
-        ? await this.userRepo.findBy({ id: In(assigneeUserIds) })
-        : [];
-
-    const labelIds = labels.map((l) => l.labelId);
-    const labelEntities =
+        ? this.userRepo.findBy({ id: In(assigneeUserIds) })
+        : Promise.resolve([]),
       labelIds.length > 0
-        ? await this.taskLabelRepo.findBy({ id: In(labelIds) })
-        : [];
+        ? this.taskLabelRepo.findBy({ id: In(labelIds) })
+        : Promise.resolve([]),
+    ]);
 
-    return {
-      id: task.id,
-      projectId: task.projectId,
-      boardId: task.boardId,
-      boardColumnId: task.boardColumnId,
-      parentTaskId: task.parentTaskId,
-      title: task.title,
-      description: task.description,
-      priority: task.priority,
-      startDate: task.startDate,
-      dueDate: task.dueDate,
-      position: task.position,
-      estimateMinutes: task.estimateMinutes,
-      completedAt: task.completedAt,
-      createdById: task.createdById,
-      createdAt: task.createdAt,
-      updatedAt: task.updatedAt,
-      assignees: assigneeUsers.map((u) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-      })),
-      labels: labelEntities.map((l) => ({
-        id: l.id,
-        name: l.name,
-        color: l.color,
-      })),
-      dependencies: dependencies.map((d) => ({
-        id: d.id,
-        dependsOnTaskId: d.dependsOnTaskId,
-        type: d.type,
-      })),
-      subtasks: subtasks.map((s) => ({
-        id: s.id,
-        title: s.title,
-        priority: s.priority,
-        boardColumnId: s.boardColumnId,
-        position: s.position,
-      })),
-    };
+    const userMap = new Map(assigneeUsers.map((u) => [u.id, u]));
+    const labelMap = new Map(labelEntities.map((l) => [l.id, l]));
+
+    const assigneesByTask = new Map<string, TaskAssignee[]>();
+    for (const row of assignees) {
+      const list = assigneesByTask.get(row.taskId) ?? [];
+      list.push(row);
+      assigneesByTask.set(row.taskId, list);
+    }
+
+    const labelsByTask = new Map<string, TaskLabelAssignment[]>();
+    for (const row of labelAssignments) {
+      const list = labelsByTask.get(row.taskId) ?? [];
+      list.push(row);
+      labelsByTask.set(row.taskId, list);
+    }
+
+    const depsByTask = new Map<string, TaskDependency[]>();
+    for (const row of dependencies) {
+      const list = depsByTask.get(row.taskId) ?? [];
+      list.push(row);
+      depsByTask.set(row.taskId, list);
+    }
+
+    const subtasksByParent = new Map<string, Task[]>();
+    for (const sub of subtasks) {
+      if (!sub.parentTaskId) continue;
+      const list = subtasksByParent.get(sub.parentTaskId) ?? [];
+      list.push(sub);
+      subtasksByParent.set(sub.parentTaskId, list);
+    }
+
+    return tasks.map((task) => {
+      const taskAssigneeUsers = (assigneesByTask.get(task.id) ?? [])
+        .map((a) => userMap.get(a.userId))
+        .filter((u): u is UserEntity => Boolean(u));
+
+      const taskLabelEntities = (labelsByTask.get(task.id) ?? [])
+        .map((la) => labelMap.get(la.labelId))
+        .filter((l): l is TaskLabel => Boolean(l));
+
+      const taskDependencies = depsByTask.get(task.id) ?? [];
+      const taskSubtasks = subtasksByParent.get(task.id) ?? [];
+
+      return {
+        id: task.id,
+        projectId: task.projectId,
+        boardId: task.boardId,
+        boardColumnId: task.boardColumnId,
+        parentTaskId: task.parentTaskId,
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        startDate: task.startDate,
+        dueDate: task.dueDate,
+        position: task.position,
+        estimateMinutes: task.estimateMinutes,
+        completedAt: task.completedAt,
+        createdById: task.createdById,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+        assignees: taskAssigneeUsers.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+        })),
+        labels: taskLabelEntities.map((l) => ({
+          id: l.id,
+          name: l.name,
+          color: l.color,
+        })),
+        dependencies: taskDependencies.map((d) => ({
+          id: d.id,
+          dependsOnTaskId: d.dependsOnTaskId,
+          type: d.type,
+        })),
+        subtasks: taskSubtasks.map((s) => ({
+          id: s.id,
+          title: s.title,
+          priority: s.priority,
+          boardColumnId: s.boardColumnId,
+          position: s.position,
+        })),
+      };
+    });
+  }
+
+  private async formatTask(task: Task) {
+    const [formatted] = await this.formatTasks([task]);
+    return formatted;
   }
 }

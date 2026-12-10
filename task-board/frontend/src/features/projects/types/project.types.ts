@@ -29,6 +29,27 @@ export interface ProjectsListResponse {
   pagination: ProjectPagination;
 }
 
+export interface SharedProjectItem {
+  id: string;
+  organizationId: string;
+  workspaceName: string;
+  workspaceType: 'PERSONAL' | 'ORGANIZATION';
+  ownerId: string;
+  name: string;
+  description: string | null;
+  status: ProjectStatus;
+  priority: ProjectPriority;
+  startDate: string | null;
+  dueDate: string | null;
+  archivedAt: string | null;
+  role: ProjectMemberRole;
+  joinedAt: string;
+}
+
+export interface SharedProjectsResponse {
+  data: SharedProjectItem[];
+}
+
 export interface ProjectQuery {
   search?: string;
   status?: ProjectStatus;

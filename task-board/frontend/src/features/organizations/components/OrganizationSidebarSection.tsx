@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { useOrganizationStore } from '../store/organization.store';
 import { Modal } from '../../../components/ui/Modal';
+import { SidebarNavSkeleton } from '../../../components/ui/Skeleton';
 import { useNavigate } from 'react-router-dom';
 
 export function OrganizationSidebarSection() {
@@ -53,7 +54,7 @@ export function OrganizationSidebarSection() {
   return (
     <>
       <div className="sec">Organizations</div>
-      {loading && <div className="nav" style={{ color: '#6A6E85', cursor: 'default' }}>Loading...</div>}
+      {loading && <SidebarNavSkeleton count={3} />}
       {!loading && memberships.length === 0 && (
         <div className="nav" style={{ color: '#6A6E85', cursor: 'default' }}>No organizations yet</div>
       )}

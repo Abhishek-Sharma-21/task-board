@@ -19,6 +19,11 @@ export interface OrganizationsListResponse {
   };
 }
 
+export interface WorkspacesResponse {
+  personal: Organization;
+  organizations: OrganizationMember[];
+}
+
 export interface OrganizationMemberRecord {
   id: string;
   userId: string;

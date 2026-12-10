@@ -16,8 +16,10 @@ import { TasksService } from './tasks.service.js';
 import { BoardColumn } from '../boards/entities/board-column.entity.js';
 import { Board } from '../boards/entities/board.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
+import { Organization } from '../organizations/entities/organization.entity.js';
 import { OrganizationMember } from '../organizations/entities/organization-member.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { AuthModule } from '../auth/auth.module.js';
 
@@ -32,6 +34,7 @@ import { AuthModule } from '../auth/auth.module.js';
       BoardColumn,
       Board,
       Project,
+      Organization,
       OrganizationMember,
       ProjectMember,
       UserEntity,
@@ -39,7 +42,7 @@ import { AuthModule } from '../auth/auth.module.js';
     AuthModule,
   ],
   controllers: [TasksController, UserTasksController],
-  providers: [TasksService],
+  providers: [TasksService, ProjectAccessService],
   exports: [TypeOrmModule, TasksService],
 })
 export class TasksModule {}

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { WorkspaceType } from '../entities/organization.entity.js';
 
 export class GetOrganizationsQueryDto {
   // Pagination
@@ -29,4 +30,8 @@ export class GetOrganizationsQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsEnum(WorkspaceType)
+  workspaceType?: WorkspaceType;
 }

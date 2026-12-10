@@ -15,6 +15,7 @@ import {
 import type { Request } from 'express';
 
 import { TasksService } from './tasks.service.js';
+import { WorkspaceType } from '../organizations/entities/organization.entity.js';
 import { JwtGuard } from '../auth/guards/jwt.guard.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
@@ -37,13 +38,32 @@ export class UserTasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get('my')
-  async getMyTasks(@Req() request: AuthenticatedRequest) {
-    return this.tasksService.getMyTasks(request.user.sub);
+  async getMyTasks(
+    @Req() request: AuthenticatedRequest,
+    @Query('organizationId') organizationId?: string,
+    @Query('workspaceType') workspaceType?: WorkspaceType,
+  ) {
+    return this.tasksService.getMyTasks(request.user.sub, {
+      organizationId,
+      workspaceType,
+    });
   }
 
   @Get('dashboard')
-  async getDashboardOverview(@Req() request: AuthenticatedRequest) {
-    return this.tasksService.getDashboardOverview(request.user.sub);
+  async getDashboardOverview(
+    @Req() request: AuthenticatedRequest,
+    @Query('organizationId') organizationId?: string,
+    @Query('workspaceType') workspaceType?: WorkspaceType,
+  ) {
+    return this.tasksService.getDashboardOverview(request.user.sub, {
+      organizationId,
+      workspaceType,
+    });
+  }
+
+  @Get('my-space')
+  async getMySpace(@Req() request: AuthenticatedRequest) {
+    return this.tasksService.getMySpace(request.user.sub);
   }
 }
 

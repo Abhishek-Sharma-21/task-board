@@ -1,15 +1,19 @@
 ﻿import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { OrganizationDetailsSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { OrganizationProjectsSection } from '../../projects/components/OrganizationProjectsSection';
 import { organizationApi } from '../api/organization.api';
 import { OrganizationMembers } from '../components/OrganizationMembers';
+import { OrganizationNotificationSettingsSection } from '../../notifications/components/OrganizationNotificationSettingsSection';
 import { useOrganizationStore } from '../store/organization.store';
 import type { OrganizationDetails } from '../types/organization.types';
 
 export function OrganizationDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sectionParam = searchParams.get('section');
   const token = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
   const { updateOrganization, deleteOrganization, updating, deleting, error, clearError, fetchOrganizations } = useOrganizationStore();
@@ -90,8 +94,23 @@ export function OrganizationDetailsPage() {
     }
   }
 
+  useEffect(() => {
+    if (loading || !org || !sectionParam) return;
+    const targetId =
+      sectionParam === 'members'
+        ? 'org-members'
+        : sectionParam === 'settings'
+          ? 'org-settings'
+          : null;
+    if (!targetId) return;
+    const el = document.getElementById(targetId);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, org, sectionParam]);
+
   if (loading) {
-    return <div style={{ padding: 24, color: '#4A4E63' }}>Loading organization...</div>;
+    return <OrganizationDetailsSkeleton />;
   }
 
   if (loadError || !org) {
@@ -121,7 +140,9 @@ export function OrganizationDetailsPage() {
       <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 20 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>Organization</div>
+            <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>
+              {org.workspaceType === 'PERSONAL' ? 'Personal Workspace' : 'Organization'}
+            </div>
             <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#1B1D2A' }}>{org.name}</h1>
           </div>
           {isOwner && !editing && (
@@ -129,14 +150,16 @@ export function OrganizationDetailsPage() {
               <button className="btn-ghost" onClick={() => { clearError(); setName(org.name); setDescription(org.description ?? ''); setEditing(true); }} style={{ minHeight: 38, padding: '0 14px' }}>
                 Edit
               </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void handleDelete()}
-                style={{ minHeight: 38, padding: '0 14px', borderRadius: 10, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.7 : 1 }}
-              >
-                {deleting ? 'Deleting...' : 'Delete'}
-              </button>
+              {org.workspaceType !== 'PERSONAL' && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDelete()}
+                  style={{ minHeight: 38, padding: '0 14px', borderRadius: 10, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.7 : 1 }}
+                >
+                  {deleting ? 'Deleting...' : 'Delete'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -190,7 +213,8 @@ export function OrganizationDetailsPage() {
         {!editing && error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
+      {org.workspaceType !== 'PERSONAL' && (
+        <div id="org-members" style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
         <OrganizationMembers
           organizationId={org.id}
           canManage={canManage}
@@ -199,8 +223,15 @@ export function OrganizationDetailsPage() {
           onLeft={() => void refreshAfterMembershipChange()}
         />
       </div>
+      )}
 
       <OrganizationProjectsSection organizationId={org.id} canManage={canManage} />
+
+      {org.workspaceType !== 'PERSONAL' && (
+        <div id="org-settings">
+          <OrganizationNotificationSettingsSection organizationId={org.id} canManage={canManage} />
+        </div>
+      )}
     </div>
   );
 }

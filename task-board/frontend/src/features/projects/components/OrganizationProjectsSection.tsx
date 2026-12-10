@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '../../../components/ui/Modal';
+import { CardGridSkeleton } from '../../../components/ui/Skeleton';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectForm } from '../components/ProjectForm';
 import { useProjectStore } from '../store/project.store';
@@ -141,7 +142,7 @@ export function OrganizationProjectsSection({ organizationId, canManage }: Organ
       {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
 
       {loading ? (
-        <div style={{ padding: '20px 0', color: '#6A6E85', fontSize: 14 }}>Loading projects...</div>
+        <CardGridSkeleton count={3} label="Loading projects" />
       ) : projects.length === 0 ? (
         <div style={{ padding: '24px 0', color: '#6A6E85', fontSize: 14, border: '1px dashed #DDDBD3', borderRadius: 12, textAlign: 'center' }}>
           No projects found.

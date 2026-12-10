@@ -8,9 +8,11 @@ interface AuthState {
   accessToken: string | null;
   accessTokenExpiresAt: number | null;
   loading: boolean;
+  workspacePreparing: boolean;
   error: string | null;
   initialized: boolean;
   pendingVerificationEmail: string | null;
+  setWorkspacePreparing: (preparing: boolean) => void;
   register: (input: { name: string; email: string; password: string }) => Promise<{ requiresEmailVerification: boolean; email: string }>;
   login: (input: { email: string; password: string }) => Promise<{ requiresEmailVerification: boolean }>;
   verifyEmail: (input: { email: string; otp: string }) => Promise<void>;
@@ -54,10 +56,12 @@ export const useAuthStore = create<AuthState>()(
       accessToken: null,
       accessTokenExpiresAt: null,
       loading: false,
+      workspacePreparing: false,
       error: null,
       initialized: false,
       pendingVerificationEmail: null,
 
+      setWorkspacePreparing: (preparing) => set({ workspacePreparing: preparing }),
       clearError: () => set({ error: null }),
 
       clearRefreshTimer: () => {
@@ -238,7 +242,7 @@ export const useAuthStore = create<AuthState>()(
           await authApi.logout();
         } finally {
           clearSession(set);
-          set({ loading: false, error: null, initialized: true });
+          set({ loading: false, workspacePreparing: false, error: null, initialized: true });
         }
       },
     }),

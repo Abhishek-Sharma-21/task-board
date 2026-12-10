@@ -7,7 +7,9 @@ import { Board } from './entities/board.entity.js';
 import { BoardColumn } from './entities/board-column.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { Organization } from '../organizations/entities/organization.entity.js';
 import { OrganizationMember } from '../organizations/entities/organization-member.entity.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
 import { AuthModule } from '../auth/auth.module.js';
 
 @Module({
@@ -17,12 +19,13 @@ import { AuthModule } from '../auth/auth.module.js';
       BoardColumn,
       Project,
       ProjectMember,
+      Organization,
       OrganizationMember,
     ]),
     AuthModule,
   ],
   controllers: [BoardsController],
-  providers: [BoardsService],
+  providers: [BoardsService, ProjectAccessService],
   exports: [BoardsService],
 })
 export class BoardsModule {}

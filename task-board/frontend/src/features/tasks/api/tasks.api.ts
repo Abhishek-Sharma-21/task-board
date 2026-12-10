@@ -2,6 +2,8 @@ import { apiClient } from '../../../lib/api-client';
 import type {
   Task,
   MyTaskItem,
+  MySpaceResponse,
+  TaskScopeFilter,
   DashboardOverviewResponse,
   CreateTaskInput,
   UpdateTaskInput,
@@ -17,15 +19,31 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
   return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 }
 
+function buildScopeQuery(filter?: TaskScopeFilter): string {
+  if (!filter) return '';
+  const params = new URLSearchParams();
+  if (filter.organizationId) params.set('organizationId', filter.organizationId);
+  if (filter.workspaceType) params.set('workspaceType', filter.workspaceType);
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
 export const tasksApi = {
   // --- Cross-project tasks & dashboard ---
 
-  listMy(token?: string | null) {
-    return apiClient.get<MyTaskItem[]>('/tasks/my', authHeaders(token));
+  listMy(token?: string | null, filter?: TaskScopeFilter) {
+    return apiClient.get<MyTaskItem[]>(`/tasks/my${buildScopeQuery(filter)}`, authHeaders(token));
   },
 
-  dashboard(token?: string | null) {
-    return apiClient.get<DashboardOverviewResponse>('/tasks/dashboard', authHeaders(token));
+  dashboard(token?: string | null, filter?: TaskScopeFilter) {
+    return apiClient.get<DashboardOverviewResponse>(
+      `/tasks/dashboard${buildScopeQuery(filter)}`,
+      authHeaders(token),
+    );
+  },
+
+  mySpace(token?: string | null) {
+    return apiClient.get<MySpaceResponse>('/tasks/my-space', authHeaders(token));
   },
 
   // --- Task CRUD ---

@@ -6,7 +6,9 @@ import { ProjectMembersService } from './project-members.service.js';
 
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
+import { Organization } from '../organizations/entities/organization.entity.js';
 import { OrganizationMember } from '../organizations/entities/organization-member.entity.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { AuthModule } from '../auth/auth.module.js';
 
@@ -15,13 +17,14 @@ import { AuthModule } from '../auth/auth.module.js';
     TypeOrmModule.forFeature([
       ProjectMember,
       Project,
+      Organization,
       OrganizationMember,
       UserEntity,
     ]),
     AuthModule,
   ],
   controllers: [ProjectMembersController],
-  providers: [ProjectMembersService],
+  providers: [ProjectMembersService, ProjectAccessService],
   exports: [ProjectMembersService],
 })
 export class ProjectMembersModule {}

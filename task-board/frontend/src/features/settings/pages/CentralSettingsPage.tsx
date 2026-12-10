@@ -1,0 +1,302 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, Building2, Settings, User, Users } from 'lucide-react';
+import { OrganizationDetailsSkeleton } from '../../../components/ui/Skeleton';
+import { useAuthStore } from '../../auth/store/auth.store';
+import { useOrganizationStore } from '../../organizations/store/organization.store';
+
+export function CentralSettingsPage() {
+  const user = useAuthStore((s) => s.user);
+  const {
+    personalWorkspace,
+    memberships,
+    selectedOrganizationId,
+    loading,
+    updating,
+    error,
+    fetchWorkspaces,
+    updateOrganization,
+    setSelectedOrganizationId,
+    clearError,
+  } = useOrganizationStore();
+
+  const activeMembership =
+    memberships.find((m) => m.organization.id === selectedOrganizationId) ?? memberships[0] ?? null;
+
+  const [personalName, setPersonalName] = useState('');
+  const [personalDesc, setPersonalDesc] = useState('');
+  const [personalSaved, setPersonalSaved] = useState(false);
+
+  const [orgName, setOrgName] = useState('');
+  const [orgDesc, setOrgDesc] = useState('');
+  const [orgSaved, setOrgSaved] = useState(false);
+
+  useEffect(() => {
+    if (!personalWorkspace && !loading) {
+      void fetchWorkspaces();
+    }
+  }, [personalWorkspace, loading, fetchWorkspaces]);
+
+  useEffect(() => {
+    if (personalWorkspace) {
+      setPersonalName(personalWorkspace.name);
+      setPersonalDesc(personalWorkspace.description ?? '');
+    }
+  }, [personalWorkspace]);
+
+  useEffect(() => {
+    if (activeMembership) {
+      setOrgName(activeMembership.organization.name);
+      setOrgDesc(activeMembership.organization.description ?? '');
+      setOrgSaved(false);
+    }
+  }, [activeMembership]);
+
+  if (!personalWorkspace && loading) {
+    return <OrganizationDetailsSkeleton />;
+  }
+
+  const isOrgOwner = activeMembership?.role === 'Owner';
+
+  async function handleSavePersonal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!personalWorkspace || personalName.trim().length < 2) return;
+    clearError();
+    setPersonalSaved(false);
+    try {
+      await updateOrganization(personalWorkspace.id, {
+        name: personalName.trim(),
+        description: personalDesc.trim(),
+      });
+      setPersonalSaved(true);
+    } catch {
+      // handled by store
+    }
+  }
+
+  async function handleSaveOrg(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeMembership || !isOrgOwner || orgName.trim().length < 2) return;
+    clearError();
+    setOrgSaved(false);
+    try {
+      await updateOrganization(activeMembership.organization.id, {
+        name: orgName.trim(),
+        description: orgDesc.trim(),
+      });
+      setOrgSaved(true);
+    } catch {
+      // handled by store
+    }
+  }
+
+  return (
+    <div style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
+      <div>
+        <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
+          Management
+        </div>
+        <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Settings size={24} color="#4F46E5" />
+          Settings
+        </h1>
+        <div className="muted" style={{ marginTop: 4 }}>
+          Central hub to manage your Personal workspace and Organization settings.
+        </div>
+      </div>
+
+      {error && (
+        <div
+          style={{
+            color: '#B91C1C',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            borderRadius: 12,
+            padding: '10px 14px',
+            fontSize: 13,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+          gap: 20,
+          alignItems: 'start',
+        }}
+      >
+        {/* Grid 1: Personal Settings */}
+        <section aria-label="Personal settings" className="panel" style={{ display: 'grid', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17, color: '#1B1D2A' }}>
+              <User size={18} color="#4F46E5" />
+              Personal Settings
+            </div>
+            <span className="pill">Private</span>
+          </div>
+
+          {user && (
+            <div style={{ padding: 12, borderRadius: 12, background: '#F6F5F2', display: 'grid', gap: 4, fontSize: 13 }}>
+              <div style={{ fontWeight: 700, color: '#1B1D2A' }}>{user.name}</div>
+              <div style={{ color: '#6A6E85' }}>{user.email}</div>
+            </div>
+          )}
+
+          {personalWorkspace ? (
+            <form onSubmit={handleSavePersonal} style={{ display: 'grid', gap: 12 }}>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Personal workspace name</span>
+                <input
+                  value={personalName}
+                  onChange={(e) => setPersonalName(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                />
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+                <textarea
+                  value={personalDesc}
+                  onChange={(e) => setPersonalDesc(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+                />
+              </label>
+              {personalSaved && <div style={{ color: '#166534', fontSize: 13 }}>Personal settings saved.</div>}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Link
+                  to="/settings/notifications"
+                  className="chip"
+                  style={{ textDecoration: 'none', fontWeight: 600, color: '#3B36C4' }}
+                >
+                  <Bell size={14} />
+                  Notifications &amp; DND
+                </Link>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={updating || personalName.trim().length < 2}
+                  style={{ minHeight: 38, padding: '0 16px', opacity: updating ? 0.7 : 1 }}
+                >
+                  {updating ? 'Saving...' : 'Save personal settings'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="muted">Personal workspace is loading...</div>
+          )}
+        </section>
+
+        {/* Grid 2: Organization Settings */}
+        <section aria-label="Organization settings" className="panel" style={{ display: 'grid', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17, color: '#1B1D2A' }}>
+              <Building2 size={18} color="#4F46E5" />
+              Organization Settings
+            </div>
+            {memberships.length > 0 && (
+              <select
+                aria-label="Select organization settings"
+                value={activeMembership?.organization.id ?? ''}
+                onChange={(e) => setSelectedOrganizationId(e.target.value)}
+                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '6px 10px', fontSize: 13, background: '#FAF9F7' }}
+              >
+                {memberships.map((m) => (
+                  <option key={m.organization.id} value={m.organization.id}>
+                    {m.organization.name} ({m.role})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {!activeMembership ? (
+            <div style={{ display: 'grid', gap: 12 }}>
+              <div className="muted">
+                You are not a member of any organization yet. Join via Invitations or create one from the sidebar.
+              </div>
+              <div>
+                <Link to="/invitations" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+                  View Invitations
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: '#F6F5F2', fontSize: 13 }}>
+                <span style={{ fontWeight: 600, color: '#1B1D2A' }}>Your role in {activeMembership.organization.name}</span>
+                <span className="pill">{activeMembership.role}</span>
+              </div>
+
+              {isOrgOwner ? (
+                <form onSubmit={handleSaveOrg} style={{ display: 'grid', gap: 12 }}>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Organization name</span>
+                    <input
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+                    <textarea
+                      value={orgDesc}
+                      onChange={(e) => setOrgDesc(e.target.value)}
+                      maxLength={500}
+                      rows={3}
+                      style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+                    />
+                  </label>
+                  {orgSaved && <div style={{ color: '#166534', fontSize: 13 }}>Organization settings saved.</div>}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={updating || orgName.trim().length < 2}
+                      style={{ minHeight: 38, padding: '0 16px', opacity: updating ? 0.7 : 1 }}
+                    >
+                      {updating ? 'Saving...' : 'Save organization settings'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div style={{ fontSize: 13, color: '#6A6E85' }}>
+                  Only the organization Owner can edit organization name or description.
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid #E7E5DF' }}>
+                <Link
+                  to={`/organizations/${activeMembership.organization.id}?section=members`}
+                  className="chip"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Users size={14} />
+                  Manage Members
+                </Link>
+                <Link
+                  to="/settings/notifications"
+                  className="chip"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Bell size={14} />
+                  Notification Policy
+                </Link>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

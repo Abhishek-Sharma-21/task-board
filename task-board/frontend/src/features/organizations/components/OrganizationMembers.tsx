@@ -1,4 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
+import { MembersListSkeleton } from '../../../components/ui/Skeleton';
+import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { organizationMemberApi } from '../api/organization-member.api';
 import { organizationApi } from '../api/organization.api';
@@ -62,6 +64,11 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
     setInviteFeedback(null);
     try {
       const res = await organizationApi.sendInvitation(organizationId, { email }, token);
+      if (res.emailSent) {
+        toast.success('Invitation sent', res.invitation.email);
+      } else {
+        toast.warning('Invitation created', 'Email delivery failed; share link manually.');
+      }
       setInviteEmail('');
       setInviteFeedback({
         type: res.emailSent ? 'success' : 'warning',
@@ -71,7 +78,9 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
       });
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send invitation');
+      const msg = err instanceof Error ? err.message : 'Failed to send invitation';
+      setError(msg);
+      toast.error('Failed to send invitation', msg);
     } finally {
       setInviting(false);
     }
@@ -82,6 +91,7 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
     setError(null);
     try {
       await organizationMemberApi.updateRole(organizationId, member.id, { role }, token);
+      toast.success('Member role updated');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update role');
@@ -96,6 +106,7 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
     setError(null);
     try {
       await organizationMemberApi.remove(organizationId, member.id, token);
+      toast.info('Member removed');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove member');
@@ -109,6 +120,7 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
     setError(null);
     try {
       await organizationApi.cancelInvitation(organizationId, invitationId, token);
+      toast.info('Invitation cancelled');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to cancel invitation');
@@ -205,7 +217,7 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
 
       <div style={{ display: 'grid', gap: 8 }}>
         {loading ? (
-          <div style={{ color: '#6A6E85', fontSize: 14 }}>Loading members...</div>
+          <MembersListSkeleton count={4} />
         ) : members.length === 0 ? (
           <div style={{ color: '#6A6E85', fontSize: 14 }}>No members found.</div>
         ) : (

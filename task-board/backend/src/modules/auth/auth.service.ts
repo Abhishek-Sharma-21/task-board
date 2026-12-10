@@ -3,6 +3,7 @@
   ConflictException,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,6 +13,8 @@ import { randomInt } from 'crypto';
 
 import { UserEntity } from '../user/entities/user.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
+import { Organization, WorkspaceType } from '../organizations/entities/organization.entity.js';
+import { OrganizationMember, OrganizationRole } from '../organizations/entities/organization-member.entity.js';
 
 import { generateJwtToken, verifyJwtToken } from '../../utils/generate-jwt.js';
 import { generateRefreshToken } from '../../utils/generate-refresh-token.js';
@@ -44,6 +47,14 @@ export class AuthService {
 
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
+
+    @Optional()
+    @InjectRepository(Organization)
+    private readonly orgRepo?: Repository<Organization>,
+
+    @Optional()
+    @InjectRepository(OrganizationMember)
+    private readonly orgMemberRepo?: Repository<OrganizationMember>,
   ) {}
 
   private generateOtp(): string {
@@ -178,6 +189,29 @@ export class AuthService {
       password: hashedPassword,
       isEmailVerified: false,
     });
+
+    if (this.orgRepo && this.orgMemberRepo) {
+      const existingPersonal = await this.orgRepo.findOne({
+        where: { ownerId: user.id, workspaceType: WorkspaceType.PERSONAL },
+      });
+      if (!existingPersonal) {
+        const personal = await this.orgRepo.save(
+          this.orgRepo.create({
+            name: 'My Space',
+            description: 'Personal workspace',
+            workspaceType: WorkspaceType.PERSONAL,
+            ownerId: user.id,
+          }),
+        );
+        await this.orgMemberRepo.save(
+          this.orgMemberRepo.create({
+            userId: user.id,
+            organizationId: personal.id,
+            role: OrganizationRole.OWNER,
+          }),
+        );
+      }
+    }
 
     await this.issueVerificationOtp(user);
 

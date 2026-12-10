@@ -1,9 +1,12 @@
-﻿export type OrganizationRole = 'Owner' | 'Admin' | 'Member';
+﻿export type WorkspaceType = 'PERSONAL' | 'ORGANIZATION';
+
+export type OrganizationRole = 'Owner' | 'Admin' | 'Member';
 
 export interface Organization {
   id: string;
   name: string;
   description: string | null;
+  workspaceType?: WorkspaceType;
   ownerId: string;
   createdAt: string;
   updatedAt: string;

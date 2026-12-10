@@ -13,7 +13,7 @@ import type {
   SentInvitationsResponse,
   UpdateOrganizationInput,
 } from '../types/organization.types';
-import type { OrganizationsListResponse } from '../types/organization-member.types';
+import type { OrganizationsListResponse, WorkspacesResponse } from '../types/organization-member.types';
 
 function buildQuery(query?: GetOrganizationsQuery): string {
   if (!query) return '';
@@ -32,6 +32,14 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
 }
 
 export const organizationApi = {
+  getWorkspaces(token?: string | null) {
+    return apiClient.get<WorkspacesResponse>('/organizations/workspaces', authHeaders(token));
+  },
+
+  getPersonal(token?: string | null) {
+    return apiClient.get<Organization>('/organizations/personal', authHeaders(token));
+  },
+
   list(query?: GetOrganizationsQuery, token?: string | null) {
     return apiClient.get<OrganizationsListResponse>(`/organizations${buildQuery(query)}`, authHeaders(token));
   },

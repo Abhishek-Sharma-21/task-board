@@ -13,6 +13,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { TasksListSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useBoardStore } from '../../boards/store/boards.store';
 import type { ProjectMember } from '../../projects/types/project.types';
@@ -271,8 +272,8 @@ export function TasksPage({
 
   if ((boardsLoading || loading) && boards.length === 0) {
     return (
-      <div className="panel" style={{ maxWidth: 1200, textAlign: 'center', color: '#6A6E85', padding: 48 }}>
-        Loading tasks…
+      <div style={{ maxWidth: 1200 }}>
+        <TasksListSkeleton count={5} />
       </div>
     );
   }
@@ -662,7 +663,7 @@ export function TasksPage({
 
         {/* Task List / Columns content */}
         {loading && tasks.length === 0 ? (
-          <div style={{ padding: 40, textAlign: 'center', color: '#6A6E85' }}>Loading tasks…</div>
+          <TasksListSkeleton count={5} />
         ) : filteredAndSortedTasks.length === 0 ? (
           <div className="empty" style={{ textAlign: 'center', padding: '48px 24px', display: 'grid', gap: 10, justifyItems: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 600, color: '#1B1D2A' }}>

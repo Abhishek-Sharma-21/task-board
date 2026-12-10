@@ -13,6 +13,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { ExternalLink, Layers, Pencil, Plus, Search, Star, Tag, Trash2, X } from 'lucide-react';
+import { KanbanBoardSkeleton, KanbanColumnsSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import type { ProjectMember } from '../../projects/types/project.types';
 import { AssignTaskModal } from '../../tasks/components/AssignTaskModal';
@@ -256,11 +257,7 @@ export function BoardPage({
   };
 
   if (loading && boards.length === 0) {
-    return (
-      <div style={{ padding: 40, color: '#6A6E85', textAlign: 'center', fontSize: 15 }}>
-        Loading boards…
-      </div>
-    );
+    return <KanbanBoardSkeleton isEmbedded={isEmbedded} />;
   }
 
   return (
@@ -600,41 +597,49 @@ export function BoardPage({
           </div>
 
           {/* Static 4-Column Kanban Board */}
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCorners}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            <div
-              style={{
-                display: 'flex',
-                gap: 16,
-                overflowX: 'auto',
-                paddingBottom: 16,
-                alignItems: 'stretch',
-              }}
+          {tasksLoading && tasks.length === 0 ? (
+            <KanbanColumnsSkeleton
+              columns={columns.length || 4}
+              cardsPerColumn={2}
+              label="Loading board tasks"
+            />
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCorners}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
             >
-              {columns.map((column) => (
-                <KanbanColumn
-                  key={column.id}
-                  column={column}
-                  tasks={tasksByColumn.get(column.id) ?? []}
-                  onAddTask={() => setCreateTaskColumnId(column.id)}
-                  onSelectTask={(taskId) => setSelectedTaskId(taskId)}
-                  onAssignTask={(taskId) => setAssignTaskId(taskId)}
-                />
-              ))}
-            </div>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 16,
+                  overflowX: 'auto',
+                  paddingBottom: 16,
+                  alignItems: 'stretch',
+                }}
+              >
+                {columns.map((column) => (
+                  <KanbanColumn
+                    key={column.id}
+                    column={column}
+                    tasks={tasksByColumn.get(column.id) ?? []}
+                    onAddTask={() => setCreateTaskColumnId(column.id)}
+                    onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                    onAssignTask={(taskId) => setAssignTaskId(taskId)}
+                  />
+                ))}
+              </div>
 
-            <DragOverlay>
-              {activeTask ? (
-                <div style={{ width: 276, transform: 'rotate(2deg)' }}>
-                  <TaskCard task={activeTask} isDragging />
-                </div>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+              <DragOverlay>
+                {activeTask ? (
+                  <div style={{ width: 276, transform: 'rotate(2deg)' }}>
+                    <TaskCard task={activeTask} isDragging />
+                  </div>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          )}
         </>
       )}
 

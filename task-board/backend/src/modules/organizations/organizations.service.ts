@@ -4,12 +4,13 @@
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsOrder, FindOptionsWhere, ILike, Repository } from 'typeorm';
 
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
-import { Organization } from './entities/organization.entity.js';
+import { Organization, WorkspaceType } from './entities/organization.entity.js';
 import {
   OrganizationMember,
   OrganizationRole,
@@ -27,6 +28,8 @@ import {
 } from './entities/organization-invitation.entity.js';
 import { SendOrganizationInvitationDto } from './dto/send-organization-invitation.dto.js';
 import { EmailService } from '../../email/email.service.js';
+import { NotificationCategory } from '../notifications/notification.constants.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { In } from 'typeorm';
 
 @Injectable()
@@ -44,12 +47,117 @@ export class OrganizationsService {
     private readonly invitationRepo: Repository<OrganizationInvitation>,
 
     private readonly emailService: EmailService,
+
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
   ) {}
+
+  private assertOrganizationWorkspace(organization: Organization): void {
+    if (organization.workspaceType === WorkspaceType.PERSONAL) {
+      throw new BadRequestException(
+        'This action is only available for Organization workspaces',
+      );
+    }
+  }
+
+  public async ensurePersonalWorkspace(userId: string): Promise<Organization> {
+    const existing = await this.orgRepo.findOne({
+      where: { ownerId: userId, workspaceType: WorkspaceType.PERSONAL },
+    });
+    if (existing) {
+      const existingMember = await this.memberRepo.findOne({
+        where: { organizationId: existing.id, userId },
+      });
+      if (!existingMember) {
+        await this.memberRepo.save(
+          this.memberRepo.create({
+            userId,
+            organizationId: existing.id,
+            role: OrganizationRole.OWNER,
+          }),
+        );
+      }
+      return existing;
+    }
+
+    try {
+      const personal = await this.orgRepo.save(
+        this.orgRepo.create({
+          name: 'My Space',
+          description: 'Personal workspace',
+          workspaceType: WorkspaceType.PERSONAL,
+          ownerId: userId,
+        }),
+      );
+      await this.memberRepo.save(
+        this.memberRepo.create({
+          userId,
+          organizationId: personal.id,
+          role: OrganizationRole.OWNER,
+        }),
+      );
+      return personal;
+    } catch {
+      const fallback = await this.orgRepo.findOne({
+        where: { ownerId: userId, workspaceType: WorkspaceType.PERSONAL },
+      });
+      if (!fallback) {
+        throw new BadRequestException('Unable to initialize personal workspace');
+      }
+      return fallback;
+    }
+  }
+
+  public async getWorkspaces(userId: string) {
+    const allMemberships = await this.memberRepo.find({
+      where: { userId },
+      relations: { organization: true },
+      order: { joinedAt: 'DESC' },
+    });
+
+    const personalMembership = allMemberships.find(
+      (m) => m.organization?.workspaceType === WorkspaceType.PERSONAL,
+    );
+    const personal = personalMembership
+      ? personalMembership.organization
+      : await this.ensurePersonalWorkspace(userId);
+
+    const orgMemberships = allMemberships.filter(
+      (m) => m.organization?.workspaceType === WorkspaceType.ORGANIZATION,
+    );
+
+    return {
+      personal: {
+        id: personal.id,
+        name: personal.name,
+        description: personal.description,
+        workspaceType: personal.workspaceType,
+        ownerId: personal.ownerId,
+        createdAt: personal.createdAt,
+        updatedAt: personal.updatedAt,
+      },
+      organizations: orgMemberships.map((m) => ({
+        id: m.id,
+        role: m.role,
+        joinedAt: m.joinedAt,
+        organization: {
+          id: m.organization.id,
+          name: m.organization.name,
+          description: m.organization.description,
+          workspaceType: m.organization.workspaceType,
+          ownerId: m.organization.ownerId,
+          createdAt: m.organization.createdAt,
+          updatedAt: m.organization.updatedAt,
+        },
+      })),
+    };
+  }
 
   public async createOrganization(dto: CreateOrganizationDto, userId: string) {
     const organization = this.orgRepo.create({
       name: dto.name,
       description: dto.description ?? null,
+      workspaceType: WorkspaceType.ORGANIZATION,
       ownerId: userId,
     });
 
@@ -76,6 +184,7 @@ export class OrganizationsService {
       sortBy = 'createdAt',
       sortOrder = 'DESC',
       search,
+      workspaceType,
     } = query;
 
     // 1. Calculate records to skip
@@ -84,13 +193,11 @@ export class OrganizationsService {
     // 2. Prepare filter
     const where: FindOptionsWhere<OrganizationMember> = {
       userId,
+      organization: {
+        workspaceType: workspaceType ?? WorkspaceType.ORGANIZATION,
+        ...(search ? { name: ILike(`%${search}%`) } : {}),
+      },
     };
-
-    if (search) {
-      where.organization = {
-        name: ILike(`%${search}%`),
-      };
-    }
 
     // 3. Prepare sorting
     const order: FindOptionsOrder<OrganizationMember> =
@@ -114,6 +221,7 @@ export class OrganizationsService {
           id: true,
           name: true,
           description: true,
+          workspaceType: true,
           ownerId: true,
           createdAt: true,
           updatedAt: true,
@@ -175,6 +283,10 @@ export class OrganizationsService {
       throw new NotFoundException('Organization not found');
     }
 
+    if (organization.workspaceType === WorkspaceType.PERSONAL) {
+      throw new ForbiddenException('Personal workspace cannot be deleted');
+    }
+
     if (organization.ownerId !== userId) {
       throw new ForbiddenException(
         'Only organization owner can delete this organization',
@@ -204,6 +316,7 @@ export class OrganizationsService {
           id: true,
           name: true,
           description: true,
+          workspaceType: true,
           ownerId: true,
           createdAt: true,
           updatedAt: true,
@@ -221,6 +334,7 @@ export class OrganizationsService {
       id: membership.organization.id,
       name: membership.organization.name,
       description: membership.organization.description,
+      workspaceType: membership.organization.workspaceType,
       ownerId: membership.organization.ownerId,
       role: membership.role,
       createdAt: membership.organization.createdAt,
@@ -408,6 +522,8 @@ export class OrganizationsService {
       throw new NotFoundException('Organization not found');
     }
 
+    this.assertOrganizationWorkspace(organization);
+
     // Only owner can update member roles
     if (organization.ownerId !== userId) {
       throw new ForbiddenException(
@@ -461,6 +577,8 @@ export class OrganizationsService {
     if (!organization) {
       throw new NotFoundException('Organization not found');
     }
+
+    this.assertOrganizationWorkspace(organization);
 
     // Check current user's membership
     const currentMembership = await this.memberRepo.findOne({
@@ -525,6 +643,8 @@ export class OrganizationsService {
       throw new NotFoundException('Organization not found');
     }
 
+    this.assertOrganizationWorkspace(organization);
+
     // Find current user's membership
     const membership = await this.memberRepo.findOne({
       where: {
@@ -566,6 +686,8 @@ export class OrganizationsService {
     if (!organization) {
       throw new NotFoundException('Organization not found');
     }
+
+    this.assertOrganizationWorkspace(organization);
 
     // Only current owner can transfer ownership
     if (organization.ownerId !== userId) {
@@ -638,6 +760,8 @@ export class OrganizationsService {
       throw new NotFoundException('Organization not found');
     }
 
+    this.assertOrganizationWorkspace(organization);
+
     // 2. Check sender permission
     const sender = await this.memberRepo.findOne({
       where: { organizationId, userId },
@@ -705,6 +829,18 @@ export class OrganizationsService {
     });
 
     const savedInvitation = await this.invitationRepo.save(invitation);
+
+    if (invitedUser && this.notificationsService) {
+      await this.notificationsService.emitToUsers({
+        actorId: userId,
+        recipientIds: [invitedUser.id],
+        organizationId,
+        type: NotificationCategory.PROJECT_INVITATION,
+        title: `Invitation to ${organization.name}`,
+        message: `You were invited to join "${organization.name}".`,
+        actionUrl: `/invitations?invitationId=${savedInvitation.id}`,
+      });
+    }
 
     // 8. Send invitation email
     let emailSent = false;
@@ -874,6 +1010,27 @@ export class OrganizationsService {
 
     await this.invitationRepo.save(invitation);
 
+    if (this.notificationsService) {
+      const [org, orgAdmins] = await Promise.all([
+        this.orgRepo.findOne({ where: { id: invitation.organizationId } }),
+        this.memberRepo.find({
+          where: {
+            organizationId: invitation.organizationId,
+            role: In([OrganizationRole.OWNER, OrganizationRole.ADMIN]),
+          },
+        }),
+      ]);
+      await this.notificationsService.emitToUsers({
+        actorId: userId,
+        recipientIds: orgAdmins.map((m) => m.userId),
+        organizationId: invitation.organizationId,
+        type: NotificationCategory.MEMBER_JOINED_PROJECT,
+        title: `Member joined ${org?.name ?? 'organization'}`,
+        message: `${user.name || user.email} accepted the invitation to join ${org?.name ?? 'the organization'}.`,
+        actionUrl: `/organizations/${invitation.organizationId}`,
+      });
+    }
+
     return {
       message: 'Invitation accepted successfully',
       organizationId: invitation.organizationId,
@@ -946,6 +1103,8 @@ export class OrganizationsService {
     if (!organization) {
       throw new NotFoundException('Organization not found');
     }
+
+    this.assertOrganizationWorkspace(organization);
 
     // 2. Check permission
     const sender = await this.memberRepo.findOne({
@@ -1020,6 +1179,8 @@ export class OrganizationsService {
     if (!organization) {
       throw new NotFoundException('Organization not found');
     }
+
+    this.assertOrganizationWorkspace(organization);
 
     // 2. Check permission
     const sender = await this.memberRepo.findOne({

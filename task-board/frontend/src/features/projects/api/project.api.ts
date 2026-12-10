@@ -5,6 +5,7 @@ import type {
   Project,
   ProjectQuery,
   ProjectsListResponse,
+  SharedProjectsResponse,
   UpdateProjectInput,
   AddProjectMemberInput,
   DeleteProjectMemberResponse,
@@ -41,6 +42,10 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
 }
 
 export const projectApi = {
+  listShared(token?: string | null) {
+    return apiClient.get<SharedProjectsResponse>('/projects/shared', authHeaders(token));
+  },
+
   list(organizationId: string, query?: ProjectQuery, token?: string | null) {
     return apiClient.get<ProjectsListResponse>(
       `/organizations/${organizationId}/projects${buildQuery(query)}`,

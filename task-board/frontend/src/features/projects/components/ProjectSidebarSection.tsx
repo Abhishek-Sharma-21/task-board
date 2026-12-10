@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { SidebarNavSkeleton } from '../../../components/ui/Skeleton';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { useProjectSidebarStore } from '../store/project-sidebar.store';
 
@@ -26,7 +27,7 @@ export function ProjectSidebarSection() {
       <div className="sec">Projects</div>
 
       {!activeOrgId && <div className="nav" style={{ color: '#6A6E85', cursor: 'default' }}>Select an organization</div>}
-      {activeOrgId && loading && <div className="nav" style={{ color: '#6A6E85', cursor: 'default' }}>Loading...</div>}
+      {activeOrgId && loading && <SidebarNavSkeleton count={3} />}
       {activeOrgId && !loading && projects.length === 0 && (
         <div className="nav" style={{ color: '#6A6E85', cursor: 'default' }}>No projects yet</div>
       )}

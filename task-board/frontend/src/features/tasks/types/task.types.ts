@@ -76,16 +76,59 @@ export interface UpdateTaskInput {
 export interface MyTaskItem extends Task {
   organizationId: string;
   organizationName: string;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
   projectName: string;
   boardName: string;
   columnName: string;
   columnType: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
 }
 
+export interface TaskScopeFilter {
+  organizationId?: string;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
+}
+
+export interface MySpaceProjectItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  description: string | null;
+  status: 'Planning' | 'Active' | 'On Hold' | 'Completed' | 'Cancelled';
+  priority: 'Low' | 'Medium' | 'High' | 'Urgent';
+  startDate: string | null;
+  dueDate: string | null;
+  archivedAt: string | null;
+}
+
+export interface MySpaceStats {
+  personalProjectsCount: number;
+  totalPersonalTasks: number;
+  totalAssignedOrgTasks: number;
+  completedCount: number;
+  pendingCount: number;
+  overdueCount: number;
+  dueSoonCount: number;
+}
+
+export interface MySpaceResponse {
+  personalWorkspace: {
+    id: string;
+    name: string;
+    description: string | null;
+    workspaceType: 'PERSONAL';
+  } | null;
+  personalProjects: MySpaceProjectItem[];
+  personalTasks: MyTaskItem[];
+  assignedOrgTasks: MyTaskItem[];
+  sharedWithMeCount: number;
+  stats: MySpaceStats;
+}
+
 export interface DashboardOrganizationItem {
   id: string;
   name: string;
   description: string | null;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
   role: 'Owner' | 'Admin' | 'Member';
   joinedAt: string;
   projectCount: number;
@@ -97,6 +140,7 @@ export interface DashboardProjectItem {
   id: string;
   organizationId: string;
   organizationName: string;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
   name: string;
   description: string | null;
   status: 'Planning' | 'Active' | 'On Hold' | 'Completed' | 'Cancelled';
@@ -114,6 +158,7 @@ export interface DashboardBoardItem {
   projectName: string;
   organizationId: string;
   organizationName: string;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
   name: string;
   description: string | null;
   isDefault: boolean;

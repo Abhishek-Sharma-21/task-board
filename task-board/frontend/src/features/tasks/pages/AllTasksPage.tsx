@@ -10,6 +10,8 @@ import {
   LayoutGrid,
   Search,
 } from 'lucide-react';
+import { DashboardSkeleton } from '../../../components/ui/Skeleton';
+import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { tasksApi } from '../api/tasks.api';
@@ -96,6 +98,7 @@ export function AllTasksPage() {
   const navigate = useNavigate();
   const token = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
+  const selectedOrganizationId = useOrganizationStore((s) => s.selectedOrganizationId);
   const setSelectedOrganizationId = useOrganizationStore((s) => s.setSelectedOrganizationId);
 
   const [overview, setOverview] = useState<DashboardOverviewResponse>(EMPTY_OVERVIEW);
@@ -112,25 +115,29 @@ export function AllTasksPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     setError(null);
-    void tasksApi
-      .dashboard(token)
-      .then((res) => {
-        if (!cancelled) setOverview(res);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load workspace dashboard');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const cacheKey = `org-dashboard:${token ?? 'anon'}:${selectedOrganizationId ?? 'ALL'}`;
+    runSummarySwr<DashboardOverviewResponse>(
+      cacheKey,
+      () =>
+        selectedOrganizationId
+          ? tasksApi.dashboard(token, {
+              organizationId: selectedOrganizationId,
+              workspaceType: 'ORGANIZATION',
+            })
+          : tasksApi.dashboard(token),
+      {
+        isCancelled: () => cancelled,
+        onData: (res) => setOverview(res),
+        onLoadingChange: (isLoading) => setLoading(isLoading),
+        onError: (err) =>
+          setError(err instanceof Error ? err.message : 'Failed to load workspace dashboard'),
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, selectedOrganizationId]);
 
   const q = search.trim().toLowerCase();
 
@@ -360,7 +367,7 @@ export function AllTasksPage() {
           <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
             Workspace Dashboard
           </div>
-          <h1 className="title">All tasks</h1>
+          <h1 className="title">Dashboard</h1>
           <div className="muted" style={{ marginTop: 4 }}>
             {user ? `Welcome back, ${user.name}. ` : ''}
             Overview of your joined organizations, projects, boards, and tasks.
@@ -503,9 +510,7 @@ export function AllTasksPage() {
       )}
 
       {loading ? (
-        <div className="panel" style={{ textAlign: 'center', color: '#6A6E85' }}>
-          Loading workspace dashboard…
-        </div>
+        <DashboardSkeleton />
       ) : (
         <div style={{ display: 'grid', gap: 24 }}>
           {/* Organizations Joined */}

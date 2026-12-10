@@ -59,6 +59,12 @@ describe('BoardsService', () => {
       transaction: vi.fn(async (cb) =>
         cb({
           update: vi.fn(),
+          getRepository: (entity: unknown) => {
+            if (entity === Board) return boardRepo;
+            if (entity === BoardColumn) return boardColumnRepo;
+            if (entity === Project) return projectRepo;
+            throw new Error('Unexpected repository requested in transaction');
+          },
         }),
       ),
     };
@@ -123,6 +129,11 @@ describe('BoardsService', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: OrganizationRole.MEMBER,
+    });
+    projectMemberRepo.findOne.mockResolvedValue({
+      projectId: 'proj-1',
+      userId: 'user-1',
+      role: ProjectRole.MEMBER,
     });
     boardRepo.find.mockResolvedValue([
       {
@@ -197,6 +208,11 @@ describe('BoardsService', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: OrganizationRole.MEMBER,
+    });
+    projectMemberRepo.findOne.mockResolvedValue({
+      projectId: 'proj-1',
+      userId: 'user-1',
+      role: ProjectRole.MEMBER,
     });
     boardRepo.find.mockResolvedValue([]);
     boardRepo.findOne.mockResolvedValue(null);

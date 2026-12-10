@@ -27,6 +27,17 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
+@Controller('projects')
+@UseGuards(JwtGuard)
+export class UserProjectsController {
+  constructor(private readonly projectsService: ProjectsService) {}
+
+  @Get('shared')
+  public async getSharedWithMeProjects(@Req() request: AuthenticatedRequest) {
+    return this.projectsService.getSharedWithMeProjects(request.user.sub);
+  }
+}
+
 @Controller('organizations/:organizationId/projects')
 @UseGuards(JwtGuard)
 export class ProjectsController {

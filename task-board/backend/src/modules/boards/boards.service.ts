@@ -3,9 +3,10 @@ import {
   ForbiddenException,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
 
 import { Board } from './entities/board.entity.js';
 import { BoardColumn, BoardColumnType } from './entities/board-column.entity.js';
@@ -17,6 +18,7 @@ import {
 } from '../organizations/entities/organization-member.entity.js';
 import { ProjectMember, ProjectRole } from '../projects/entities/project-member.entity.js';
 import { CreateBoardDto } from './dto/create-board.dto.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
 import { UpdateBoardDto } from './dto/update-board.dto.js';
 import { ReorderBoardsDto } from './dto/reorder-boards.dto.js';
 import { CreateBoardColumnDto } from './dto/create-board-column.dto.js';
@@ -49,6 +51,9 @@ export class BoardsService {
 
     @InjectDataSource()
     private readonly dataSource: DataSource,
+
+    @Optional()
+    private readonly projectAccessService?: ProjectAccessService,
   ) {}
 
   private async findProject(projectId: string): Promise<Project> {
@@ -142,12 +147,74 @@ export class BoardsService {
     return column;
   }
 
+  private async resolveProjectReadAccess(
+    projectId: string,
+    userId: string,
+  ): Promise<Project> {
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanReadProject(
+        projectId,
+        userId,
+      );
+      return ctx.project;
+    }
+    const project = await this.findProject(projectId);
+    await this.checkProjectReadAccess(project, userId);
+    return project;
+  }
+
+  private async ensureStaticColumnsForBoards(
+    boardIds: string[],
+  ): Promise<Map<string, BoardColumn[]>> {
+    if (boardIds.length === 0) {
+      return new Map();
+    }
+
+    const allCols = await this.boardColumnRepo.find({
+      where: { boardId: In(boardIds) },
+      order: { position: 'ASC', createdAt: 'ASC' },
+    });
+
+    const colsByBoard = new Map<string, BoardColumn[]>();
+    for (const col of allCols) {
+      const list = colsByBoard.get(col.boardId) ?? [];
+      list.push(col);
+      colsByBoard.set(col.boardId, list);
+    }
+
+    const result = new Map<string, BoardColumn[]>();
+    await Promise.all(
+      boardIds.map(async (boardId) => {
+        const existing = colsByBoard.get(boardId) ?? [];
+        const hasAllStaticAligned =
+          existing.length >= DEFAULT_BOARD_COLUMNS.length &&
+          DEFAULT_BOARD_COLUMNS.every((spec) =>
+            existing.some(
+              (col) => col.type === spec.type && col.position === spec.position,
+            ),
+          );
+
+        if (hasAllStaticAligned) {
+          result.set(boardId, existing);
+        } else {
+          result.set(boardId, await this.ensureStaticColumns(boardId));
+        }
+      }),
+    );
+
+    return result;
+  }
+
   // Read access: org OWNER/ADMIN can read all projects; other org members must be
   // assigned to the project (consistent with ProjectsService.getProjectById).
   private async checkProjectReadAccess(
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanReadProject(project.id, userId);
+      return;
+    }
     const membership = await this.organizationMemberRepo.findOne({
       where: { organizationId: project.organizationId, userId },
     });
@@ -175,6 +242,14 @@ export class BoardsService {
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanManageBoardsOrMembers(
+        project.id,
+        userId,
+        'Only project Manager/Admin or organization Owner/Admin can manage boards',
+      );
+      return;
+    }
     const orgMembership = await this.organizationMemberRepo.findOne({
       where: { organizationId: project.organizationId, userId },
     });
@@ -210,36 +285,55 @@ export class BoardsService {
     const project = await this.findProject(projectId);
     await this.checkProjectWriteAccess(project, userId);
 
-    // Prevent multiple default boards: if creating first board, make it default
-    const existingBoards = await this.boardRepo.count({ where: { projectId } });
-    const isFirstBoard = existingBoards === 0;
-    const lastBoard = await this.boardRepo.findOne({
-      where: { projectId },
-      order: { position: 'DESC' },
-    });
-    const position = lastBoard ? lastBoard.position + 1 : 0;
+    // Create the board and its static columns atomically. Serializing on the
+    // project row also keeps concurrent board creations from computing the same
+    // position / isDefault values.
+    const { savedBoard, savedColumns } = await this.dataSource.transaction(
+      async (manager) => {
+        await manager
+          .getRepository(Project)
+          .findOne({
+            where: { id: projectId },
+            lock: { mode: 'pessimistic_write' },
+          });
 
-    const board = this.boardRepo.create({
-      projectId,
-      name: dto.name,
-      description: dto.description ?? null,
-      position,
-      isDefault: isFirstBoard,
-      createdById: userId,
-    });
-    const savedBoard = await this.boardRepo.save(board);
+        const boardRepo = manager.getRepository(Board);
+        const columnRepo = manager.getRepository(BoardColumn);
 
-    const savedColumns: BoardColumn[] = [];
-    for (const col of DEFAULT_BOARD_COLUMNS) {
-      const column = this.boardColumnRepo.create({
-        boardId: savedBoard.id,
-        name: col.name,
-        type: col.type,
-        color: col.color,
-        position: col.position,
-      });
-      savedColumns.push(await this.boardColumnRepo.save(column));
-    }
+        // Prevent multiple default boards: if creating first board, make it default
+        const existingBoards = await boardRepo.count({ where: { projectId } });
+        const isFirstBoard = existingBoards === 0;
+        const lastBoard = await boardRepo.findOne({
+          where: { projectId },
+          order: { position: 'DESC' },
+        });
+        const position = lastBoard ? lastBoard.position + 1 : 0;
+
+        const board = boardRepo.create({
+          projectId,
+          name: dto.name,
+          description: dto.description ?? null,
+          position,
+          isDefault: isFirstBoard,
+          createdById: userId,
+        });
+        const createdBoard = await boardRepo.save(board);
+
+        const createdColumns: BoardColumn[] = [];
+        for (const col of DEFAULT_BOARD_COLUMNS) {
+          const column = columnRepo.create({
+            boardId: createdBoard.id,
+            name: col.name,
+            type: col.type,
+            color: col.color,
+            position: col.position,
+          });
+          createdColumns.push(await columnRepo.save(column));
+        }
+
+        return { savedBoard: createdBoard, savedColumns: createdColumns };
+      },
+    );
 
     return {
       id: savedBoard.id,
@@ -303,8 +397,7 @@ export class BoardsService {
   }
 
   async getBoardsByProject(projectId: string, userId: string) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectReadAccess(project, userId);
+    const project = await this.resolveProjectReadAccess(projectId, userId);
 
     let boards = await this.boardRepo.find({
       where: { projectId },
@@ -316,30 +409,30 @@ export class BoardsService {
       boards = [created];
     }
 
-    const boardsWithColumns = await Promise.all(
-      boards.map(async (board) => {
-        const columns = await this.ensureStaticColumns(board.id);
-        return {
-          id: board.id,
-          name: board.name,
-          description: board.description,
-          isDefault: board.isDefault,
-          projectId: board.projectId,
-          createdAt: board.createdAt,
-          columns: columns.map((c) => ({
-            id: c.id,
-            boardId: c.boardId,
-            name: c.name,
-            type: c.type,
-            color: c.color,
-            position: c.position,
-            workLimit: c.workLimit,
-          })),
-        };
-      }),
+    const columnsByBoard = await this.ensureStaticColumnsForBoards(
+      boards.map((b) => b.id),
     );
 
-    return boardsWithColumns;
+    return boards.map((board) => {
+      const columns = columnsByBoard.get(board.id) ?? [];
+      return {
+        id: board.id,
+        name: board.name,
+        description: board.description,
+        isDefault: board.isDefault,
+        projectId: board.projectId,
+        createdAt: board.createdAt,
+        columns: columns.map((c) => ({
+          id: c.id,
+          boardId: c.boardId,
+          name: c.name,
+          type: c.type,
+          color: c.color,
+          position: c.position,
+          workLimit: c.workLimit,
+        })),
+      };
+    });
   }
 
   async getBoardById(
@@ -347,8 +440,7 @@ export class BoardsService {
     boardId: string,
     userId: string,
   ) {
-    const project = await this.findProject(projectId);
-    await this.checkProjectReadAccess(project, userId);
+    await this.resolveProjectReadAccess(projectId, userId);
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {

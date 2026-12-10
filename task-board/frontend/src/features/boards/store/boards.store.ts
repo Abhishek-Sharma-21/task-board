@@ -1,4 +1,11 @@
 import { create } from 'zustand';
+import {
+  dedupeInflight,
+  isCacheHit,
+  useSummaryCacheStore,
+  type CacheEntry,
+} from '../../../lib/swr-cache';
+import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { boardsApi } from '../api/boards.api';
 import type {
@@ -12,6 +19,7 @@ interface BoardState {
   boards: BoardWithColumns[];
   currentBoard: BoardWithColumns | null;
   loading: boolean;
+  revalidating: boolean;
   creating: boolean;
   updating: boolean;
   deleting: boolean;
@@ -19,7 +27,8 @@ interface BoardState {
   columnUpdating: boolean;
   columnDeleting: boolean;
   error: string | null;
-  fetchBoards: (projectId: string, preferredBoardId?: string) => Promise<void>;
+  boardsCache: Record<string, CacheEntry<BoardWithColumns[]>>;
+  fetchBoards: (projectId: string, preferredBoardId?: string, force?: boolean) => Promise<void>;
   fetchBoardById: (
     projectId: string,
     boardId: string,
@@ -86,11 +95,14 @@ function message(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback;
 }
 
+const inflightBoardRequests = new Map<string, Promise<unknown>>();
+
 export const useBoardStore = create<BoardState>((set, get) => ({
   activeProjectId: null,
   boards: [],
   currentBoard: null,
   loading: false,
+  revalidating: false,
   creating: false,
   updating: false,
   deleting: false,
@@ -98,6 +110,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   columnUpdating: false,
   columnDeleting: false,
   error: null,
+  boardsCache: {},
 
   setError: (msg) => set({ error: msg }),
   clearError: () => set({ error: null }),
@@ -108,6 +121,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       boards: [],
       currentBoard: null,
       loading: false,
+      revalidating: false,
       creating: false,
       updating: false,
       deleting: false,
@@ -115,38 +129,76 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       columnUpdating: false,
       columnDeleting: false,
       error: null,
+      boardsCache: {},
     }),
 
-  fetchBoards: async (projectId, preferredBoardId) => {
+  fetchBoards: async (projectId, preferredBoardId, force = false) => {
     const isSameProject = get().activeProjectId === projectId;
     const prevCurrentId = isSameProject ? get().currentBoard?.id : null;
-    set({
-      loading: true,
-      error: null,
-      activeProjectId: projectId,
-      ...(isSameProject ? {} : { boards: [], currentBoard: null }),
-    });
-    try {
-      const boards = await boardsApi.list(projectId, token());
-      if (get().activeProjectId !== projectId) return;
+    const cached = get().boardsCache[projectId];
+    const hasFreshCache = !force && isCacheHit(cached);
+
+    const pickCurrentBoard = (list: BoardWithColumns[]) => {
       const preferred = preferredBoardId
-        ? boards.find((b) => b.id === preferredBoardId)
+        ? list.find((b) => b.id === preferredBoardId)
         : undefined;
       const preserved = prevCurrentId
-        ? boards.find((b) => b.id === prevCurrentId)
+        ? list.find((b) => b.id === prevCurrentId)
         : undefined;
-      const defaultBoard = boards.find((b) => b.isDefault);
+      const defaultBoard = list.find((b) => b.isDefault);
+      return preferred ?? preserved ?? (list.length > 0 ? (defaultBoard ?? list[0]) : null);
+    };
+
+    if (hasFreshCache) {
       set({
-        boards,
+        activeProjectId: projectId,
+        boards: cached.data,
+        currentBoard: pickCurrentBoard(cached.data),
         loading: false,
-        currentBoard:
-          preferred ??
-          preserved ??
-          (boards.length > 0 ? (defaultBoard ?? boards[0]) : null),
+        revalidating: true,
+        error: null,
       });
+    } else {
+      set({
+        loading: true,
+        revalidating: false,
+        error: null,
+        activeProjectId: projectId,
+        ...(isSameProject ? {} : { boards: [], currentBoard: null }),
+      });
+    }
+
+    try {
+      const authToken = token();
+      const boards = await dedupeInflight(
+        inflightBoardRequests,
+        `boards:${projectId}:${authToken ?? 'anon'}`,
+        () => boardsApi.list(projectId, authToken),
+      );
+      set((s) => ({
+        boardsCache: {
+          ...s.boardsCache,
+          [projectId]: { data: boards, fetchedAt: Date.now() },
+        },
+        ...(s.activeProjectId === projectId
+          ? {
+              boards,
+              loading: false,
+              revalidating: false,
+              currentBoard: pickCurrentBoard(boards),
+            }
+          : {}),
+      }));
     } catch (err) {
-      if (get().activeProjectId !== projectId) return;
-      set({ loading: false, error: message(err, 'Failed to load boards') });
+      set((s) =>
+        s.activeProjectId === projectId
+          ? {
+              loading: false,
+              revalidating: false,
+              ...(hasFreshCache ? {} : { error: message(err, 'Failed to load boards') }),
+            }
+          : {},
+      );
     }
   },
 
@@ -166,14 +218,25 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set({ creating: true, error: null });
     try {
       const board = await boardsApi.create(projectId, input, token());
-      set((s) => ({
-        creating: false,
-        boards: [...s.boards, board],
-        currentBoard: board,
-      }));
+      set((s) => {
+        const nextBoards = [...s.boards, board];
+        return {
+          creating: false,
+          boards: nextBoards,
+          currentBoard: board,
+          boardsCache: {
+            ...s.boardsCache,
+            [projectId]: { data: nextBoards, fetchedAt: Date.now() },
+          },
+        };
+      });
+      useSummaryCacheStore.getState().invalidateAll();
+      toast.success('Board created', board.name);
       return board;
     } catch (err) {
-      set({ creating: false, error: message(err, 'Failed to create board') });
+      const errMsg = message(err, 'Failed to create board');
+      set({ creating: false, error: errMsg });
+      toast.error('Failed to create board', errMsg);
       return null;
     }
   },
@@ -188,18 +251,27 @@ export const useBoardStore = create<BoardState>((set, get) => ({
           ...updated,
           columns: updated.columns ?? existing.columns,
         });
+        const nextBoards = s.boards.map((b) => (b.id === boardId ? mergeBoard(b) : b));
         return {
           updating: false,
-          boards: s.boards.map((b) => (b.id === boardId ? mergeBoard(b) : b)),
+          boards: nextBoards,
           currentBoard:
             s.currentBoard?.id === boardId
               ? mergeBoard(s.currentBoard)
               : s.currentBoard,
+          boardsCache: {
+            ...s.boardsCache,
+            [projectId]: { data: nextBoards, fetchedAt: Date.now() },
+          },
         };
       });
+      useSummaryCacheStore.getState().invalidateAll();
+      toast.success('Board updated', updated.name);
       return updated;
     } catch (err) {
-      set({ updating: false, error: message(err, 'Failed to update board') });
+      const errMsg = message(err, 'Failed to update board');
+      set({ updating: false, error: errMsg });
+      toast.error('Failed to update board', errMsg);
       return null;
     }
   },
@@ -218,10 +290,14 @@ export const useBoardStore = create<BoardState>((set, get) => ({
             : s.currentBoard,
       }));
       // Refresh to get promoted default board if deleted board was default
-      await get().fetchBoards(projectId);
+      await get().fetchBoards(projectId, undefined, true);
+      useSummaryCacheStore.getState().invalidateAll();
+      toast.success('Board deleted');
       return true;
     } catch (err) {
-      set({ deleting: false, error: message(err, 'Failed to delete board') });
+      const errMsg = message(err, 'Failed to delete board');
+      set({ deleting: false, error: errMsg });
+      toast.error('Failed to delete board', errMsg);
       return false;
     }
   },
@@ -235,32 +311,58 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set({ updating: true, error: null, boards: optimistic });
     try {
       await boardsApi.reorder(projectId, boardIds, token());
-      set({ updating: false });
+      set((s) => ({
+        updating: false,
+        boardsCache: {
+          ...s.boardsCache,
+          [projectId]: { data: s.boards, fetchedAt: Date.now() },
+        },
+      }));
+      toast.success('Board order saved');
       return true;
     } catch (err) {
+      const errMsg = message(err, 'Failed to reorder boards');
       set({
         updating: false,
         boards: prevBoards,
-        error: message(err, 'Failed to reorder boards'),
+        error: errMsg,
       });
+      toast.error('Failed to reorder boards', errMsg);
       return false;
     }
   },
 
   setDefaultBoard: async (projectId, boardId) => {
-    set({ updating: true, error: null });
+    const prevBoards = get().boards;
+    const prevCurrent = get().currentBoard;
+    set((s) => ({
+      updating: true,
+      error: null,
+      boards: s.boards.map((b) => ({ ...b, isDefault: b.id === boardId })),
+      currentBoard: s.currentBoard
+        ? { ...s.currentBoard, isDefault: s.currentBoard.id === boardId }
+        : null,
+    }));
     try {
       await boardsApi.setDefault(projectId, boardId, token());
       set((s) => ({
         updating: false,
-        boards: s.boards.map((b) => ({ ...b, isDefault: b.id === boardId })),
-        currentBoard: s.currentBoard
-          ? { ...s.currentBoard, isDefault: s.currentBoard.id === boardId }
-          : null,
+        boardsCache: {
+          ...s.boardsCache,
+          [projectId]: { data: s.boards, fetchedAt: Date.now() },
+        },
       }));
+      toast.success('Default board updated');
       return true;
     } catch (err) {
-      set({ updating: false, error: message(err, 'Failed to set default board') });
+      const errMsg = message(err, 'Failed to set default board');
+      set({
+        updating: false,
+        boards: prevBoards,
+        currentBoard: prevCurrent,
+        error: errMsg,
+      });
+      toast.error('Failed to set default board', errMsg);
       return false;
     }
   },

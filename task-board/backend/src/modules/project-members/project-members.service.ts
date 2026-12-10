@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -26,6 +27,9 @@ import { UserEntity } from '../user/entities/user.entity.js';
 import { AddProjectMemberDto } from './dtos/add-project-member.dto.js';
 import { ProjectMemberQueryDto } from './dtos/project-member-query.dto.js';
 import { UpdateProjectMemberRoleDto } from './dtos/update-project-member-role.dto.js';
+import { ProjectAccessService } from '../projects/project-access.service.js';
+import { NotificationCategory } from '../notifications/notification.constants.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class ProjectMembersService {
@@ -41,6 +45,12 @@ export class ProjectMembersService {
 
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
+
+    @Optional()
+    private readonly projectAccessService?: ProjectAccessService,
   ) {}
 
   // Find project
@@ -61,6 +71,10 @@ export class ProjectMembersService {
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanReadProject(project.id, userId);
+      return;
+    }
     const organizationMember = await this.organizationMemberRepo.findOne({
       where: {
         organizationId: project.organizationId,
@@ -98,6 +112,14 @@ export class ProjectMembersService {
     project: Project,
     userId: string,
   ): Promise<void> {
+    if (this.projectAccessService) {
+      await this.projectAccessService.assertCanManageBoardsOrMembers(
+        project.id,
+        userId,
+        'You do not have permission to manage project members',
+      );
+      return;
+    }
     const organizationMember = await this.organizationMemberRepo.findOne({
       where: {
         organizationId: project.organizationId,
@@ -190,18 +212,23 @@ export class ProjectMembersService {
       throw new NotFoundException('User not found');
     }
 
-    // Target user must belong to the same organization
-    const organizationMember = await this.organizationMemberRepo.findOne({
-      where: {
-        organizationId: project.organizationId,
-        userId,
-      },
-    });
+    // Target user must belong to the same organization ONLY for Organization workspaces
+    const ctx = this.projectAccessService
+      ? await this.projectAccessService.resolveContext(projectId, currentUserId)
+      : null;
+    if (!ctx || !ctx.isPersonal) {
+      const organizationMember = await this.organizationMemberRepo.findOne({
+        where: {
+          organizationId: project.organizationId,
+          userId,
+        },
+      });
 
-    if (!organizationMember) {
-      throw new BadRequestException(
-        'User is not a member of this organization',
-      );
+      if (!organizationMember) {
+        throw new BadRequestException(
+          'User is not a member of this organization',
+        );
+      }
     }
 
     // Prevent duplicate project membership
@@ -232,6 +259,49 @@ export class ProjectMembersService {
 
     if (!memberWithUser) {
       throw new NotFoundException('Project member not found');
+    }
+
+    if (this.notificationsService) {
+      const [projectAdmins, orgAdmins] = await Promise.all([
+        this.projectMemberRepo.find({
+          where: {
+            projectId,
+          },
+        }),
+        this.organizationMemberRepo.find({
+          where: {
+            organizationId: project.organizationId,
+          },
+        }),
+      ]);
+      const joinedName = memberWithUser.user?.name || memberWithUser.user?.email || 'A member';
+      await this.notificationsService.emitToUsers({
+        actorId: currentUserId,
+        recipientIds: [memberWithUser.userId],
+        organizationId: project.organizationId,
+        projectId,
+        type: NotificationCategory.PROJECT_INVITATION,
+        title: `Added to project ${project.name}`,
+        message: `You were added to project "${project.name}".`,
+        actionUrl: `/organizations/${project.organizationId}/projects/${projectId}`,
+      });
+      await this.notificationsService.emitToUsers({
+        actorId: currentUserId,
+        recipientIds: [
+          ...projectAdmins
+            .filter((pm) => [ProjectRole.MANAGER, ProjectRole.ADMIN].includes(pm.role))
+            .map((pm) => pm.userId),
+          ...orgAdmins
+            .filter((om) => [OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(om.role))
+            .map((om) => om.userId),
+        ].filter((id) => id !== memberWithUser.userId),
+        organizationId: project.organizationId,
+        projectId,
+        type: NotificationCategory.MEMBER_JOINED_PROJECT,
+        title: `New member in ${project.name}`,
+        message: `${joinedName} joined project "${project.name}".`,
+        actionUrl: `/organizations/${project.organizationId}/projects/${projectId}`,
+      });
     }
 
     return this.formatMember(memberWithUser);

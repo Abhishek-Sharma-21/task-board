@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui/Modal';
+import { MembersListSkeleton } from '../../../components/ui/Skeleton';
 import { useProjectStore } from '../store/project.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import type { ProjectMember, ProjectMemberRole } from '../types/project.types';
@@ -143,7 +144,7 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
       {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
 
       {membersLoading ? (
-        <div style={{ padding: '20px 0', color: '#6A6E85', fontSize: 14 }}>Loading members...</div>
+        <MembersListSkeleton count={4} label="Loading project members" />
       ) : members.length === 0 ? (
         <div style={{ padding: '24px 0', color: '#6A6E85', fontSize: 14, border: '1px dashed #DDDBD3', borderRadius: 12, textAlign: 'center' }}>
           No members found.

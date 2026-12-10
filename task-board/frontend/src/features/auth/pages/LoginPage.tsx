@@ -1,5 +1,7 @@
 ﻿import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useOrganizationStore } from '../../organizations/store/organization.store';
+import { AuthSplashScreen } from '../components/AuthSplashScreen';
 import { useAuthStore } from '../store/auth.store';
 
 export function LoginPage() {
@@ -12,7 +14,7 @@ export function LoginPage() {
   const [email, setEmail] = useState(searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { login, register, loading, error, clearError } = useAuthStore();
+  const { login, register, loading, error, clearError, setWorkspacePreparing } = useAuthStore();
   const isBusy = loading || submitting;
 
   const submit = async (e: React.FormEvent) => {
@@ -28,18 +30,29 @@ export function LoginPage() {
           return;
         }
       }
+      setWorkspacePreparing(true);
       const loginResult = await login({ email, password });
       if (loginResult.requiresEmailVerification) {
         navigate(`/verify-email?email=${encodeURIComponent(email)}`);
         return;
       }
+      await useOrganizationStore
+        .getState()
+        .fetchOrganizations({ limit: 100, sortBy: 'createdAt', sortOrder: 'DESC' })
+        .catch(() => undefined);
+      setWorkspacePreparing(false);
       onSuccess();
     } catch {
       // store handles error
     } finally {
+      setWorkspacePreparing(false);
       setSubmitting(false);
     }
   };
+
+  if (isBusy) {
+    return <AuthSplashScreen mode={mode} />;
+  }
 
   return (
     <div style={{ background: '#F6F5F2', minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>

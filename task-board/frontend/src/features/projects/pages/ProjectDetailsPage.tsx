@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Plus, Search } from 'lucide-react';
+import { ProjectDetailsSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { BoardFormModal } from '../../boards/components/BoardModals';
 import { BoardPage } from '../../boards/pages/BoardPage';
@@ -56,7 +57,7 @@ export function ProjectDetailsPage() {
 
   // Anyone authorized to view the project can see the Members tab.
   // Write permissions (add/remove/change role) are gated inside ProjectMembersSection.
-  const canViewMembers = !!organization;
+  const canViewMembers = !!project;
 
   const secondaryTabs: Array<Exclude<ProjectSectionTab, 'Board'>> = canViewMembers
     ? ['Settings', 'Members']
@@ -95,7 +96,7 @@ export function ProjectDetailsPage() {
       try {
         const [projectRes, orgRes] = await Promise.all([
           projectApi.getById(organizationId, projectId, token),
-          organizationApi.getById(organizationId, token),
+          organizationApi.getById(organizationId, token).catch(() => null),
         ]);
         if (cancelled) return;
         setProject(projectRes);
@@ -143,7 +144,7 @@ export function ProjectDetailsPage() {
     return boards.filter((b) => b.name.toLowerCase().includes(q));
   }, [boards, boardSearch]);
 
-  if (loading) return <div style={{ padding: 24, color: '#4A4E63' }}>Loading project...</div>;
+  if (loading) return <ProjectDetailsSkeleton />;
 
   if (error || !project || !organizationId || !projectId) {
     return (
@@ -393,7 +394,14 @@ export function ProjectDetailsPage() {
             organizationId={organizationId}
             canManage={organization?.role === 'Owner' || organization?.role === 'Admin'}
             onUpdated={(updated) => setProject(updated)}
-            onDeleted={() => navigate(`/organizations/${organizationId}`, { replace: true })}
+            onDeleted={() =>
+              navigate(
+                organization?.workspaceType === 'PERSONAL'
+                  ? '/personal/projects'
+                  : `/organizations/${organizationId}`,
+                { replace: true },
+              )
+            }
           />
         )}
       </div>

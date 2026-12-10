@@ -308,6 +308,11 @@ describe('TasksService', () => {
       userId: 'user-1',
       role: OrganizationRole.MEMBER,
     });
+    projectMemberRepo.findOne.mockResolvedValue({
+      projectId: 'proj-1',
+      userId: 'user-1',
+      role: ProjectRole.MEMBER,
+    });
     boardRepo.findOne.mockResolvedValue(board);
     taskRepo.find.mockResolvedValue([
       {
@@ -339,17 +344,14 @@ describe('TasksService', () => {
       },
     ]);
 
-    taskAssigneeRepo.find
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ userId: 'user-1' }])
-      .mockResolvedValueOnce([{ userId: 'user-2' }]);
-    userRepo.findBy
-      .mockResolvedValueOnce([
-        { id: 'user-1', name: 'Alice', email: 'alice@example.com' },
-      ])
-      .mockResolvedValueOnce([
-        { id: 'user-2', name: 'Bob', email: 'bob@example.com' },
-      ]);
+    taskAssigneeRepo.find.mockResolvedValue([
+      { taskId: 't-assigned-to-me', userId: 'user-1' },
+      { taskId: 't-other', userId: 'user-2' },
+    ]);
+    userRepo.findBy.mockResolvedValue([
+      { id: 'user-1', name: 'Alice', email: 'alice@example.com' },
+      { id: 'user-2', name: 'Bob', email: 'bob@example.com' },
+    ]);
 
     const mine = await service.getTasksByBoard(
       'proj-1',
@@ -483,5 +485,41 @@ describe('TasksService', () => {
       boardName: 'Sprint Board',
       columnType: BoardColumnType.DONE,
     });
+  });
+
+  it('batches relation queries across multiple tasks in getTasksByBoard (no N+1)', async () => {
+    projectRepo.findOne.mockResolvedValue(project);
+    orgMemberRepo.findOne.mockResolvedValue({
+      organizationId: 'org-1',
+      userId: 'user-1',
+      role: OrganizationRole.OWNER,
+    });
+    boardRepo.findOne.mockResolvedValue(board);
+    taskRepo.find
+      .mockResolvedValueOnce([
+        { id: 't-1', projectId: 'proj-1', boardId: 'board-1', boardColumnId: 'col-1', title: 'One', priority: TaskPriority.HIGH },
+        { id: 't-2', projectId: 'proj-1', boardId: 'board-1', boardColumnId: 'col-1', title: 'Two', priority: TaskPriority.LOW },
+        { id: 't-3', projectId: 'proj-1', boardId: 'board-1', boardColumnId: 'col-1', title: 'Three', priority: TaskPriority.MEDIUM },
+      ])
+      .mockResolvedValueOnce([]); // batched subtasks query
+
+    taskAssigneeRepo.find.mockResolvedValue([
+      { taskId: 't-1', userId: 'u-1' },
+      { taskId: 't-3', userId: 'u-1' },
+    ]);
+    userRepo.findBy.mockResolvedValue([
+      { id: 'u-1', name: 'Alice', email: 'alice@example.com' },
+    ]);
+
+    const list = await service.getTasksByBoard('proj-1', 'board-1', 'user-1');
+
+    expect(list).toHaveLength(3);
+    expect(list[0].assignees).toEqual([{ id: 'u-1', name: 'Alice', email: 'alice@example.com' }]);
+    expect(list[1].assignees).toEqual([]);
+    expect(list[2].assignees).toEqual([{ id: 'u-1', name: 'Alice', email: 'alice@example.com' }]);
+    expect(taskAssigneeRepo.find).toHaveBeenCalledTimes(1);
+    expect(taskLabelAssignmentRepo.find).toHaveBeenCalledTimes(1);
+    expect(taskDependencyRepo.find).toHaveBeenCalledTimes(1);
+    expect(userRepo.findBy).toHaveBeenCalledTimes(1);
   });
 });
