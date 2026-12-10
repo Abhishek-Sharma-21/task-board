@@ -274,6 +274,39 @@ export class ProjectsService {
     };
   }
 
+  // GET PERSONAL COLLABORATORS
+  public async getPersonalCollaborators(userId: string, search?: string) {
+    const trimmedSearch = search?.trim();
+
+    const rows = await this.projectMemberRepo
+      .createQueryBuilder('pm')
+      .innerJoin('pm.project', 'project')
+      .innerJoin('project.organization', 'organization')
+      .innerJoin('pm.user', 'user')
+      .where('organization.ownerId = :userId', { userId })
+      .andWhere('organization.workspaceType = :workspaceType', {
+        workspaceType: WorkspaceType.PERSONAL,
+      })
+      .andWhere('pm.userId != :userId', { userId })
+      .andWhere(
+        trimmedSearch
+          ? '(user.name ILIKE :search OR user.email ILIKE :search)'
+          : '1 = 1',
+        trimmedSearch ? { search: `%${trimmedSearch}%` } : {},
+      )
+      .select([
+        'user.id AS id',
+        'user.name AS name',
+        'user.email AS email',
+      ])
+      .distinct(true)
+      .orderBy('user.name', 'ASC')
+      .limit(100)
+      .getRawMany<{ id: string; name: string; email: string }>();
+
+    return { data: rows };
+  }
+
   // GET PROJECT BY ID
   public async getProjectById(projectId: string, userId: string) {
     if (this.projectAccessService) {

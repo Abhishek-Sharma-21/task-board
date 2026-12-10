@@ -36,6 +36,17 @@ export class UserProjectsController {
   public async getSharedWithMeProjects(@Req() request: AuthenticatedRequest) {
     return this.projectsService.getSharedWithMeProjects(request.user.sub);
   }
+
+  @Get('personal-collaborators')
+  public async getPersonalCollaborators(
+    @Req() request: AuthenticatedRequest,
+    @Query('search') search?: string,
+  ) {
+    return this.projectsService.getPersonalCollaborators(
+      request.user.sub,
+      search,
+    );
+  }
 }
 
 @Controller('organizations/:organizationId/projects')

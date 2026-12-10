@@ -522,4 +522,85 @@ describe('TasksService', () => {
     expect(taskDependencyRepo.find).toHaveBeenCalledTimes(1);
     expect(userRepo.findBy).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects assigning an organization member who is not a project member on assignTask and createTask', async () => {
+    projectRepo.findOne.mockResolvedValue(project);
+    orgMemberRepo.findOne.mockResolvedValue({
+      organizationId: 'org-1',
+      userId: 'manager-1',
+      role: OrganizationRole.OWNER,
+    });
+    boardRepo.findOne.mockResolvedValue(board);
+    boardColumnRepo.findOne.mockResolvedValue({
+      id: 'col-1',
+      boardId: 'board-1',
+      type: BoardColumnType.TODO,
+    });
+    userRepo.findBy.mockResolvedValue([
+      { id: 'org-only-user', name: 'Org Only', email: 'orgonly@example.com' },
+    ]);
+    projectMemberRepo.findBy.mockResolvedValue([]);
+
+    await expect(
+      service.createTask('proj-1', 'board-1', 'manager-1', {
+        title: 'Blocked task',
+        boardColumnId: 'col-1',
+        assigneeIds: ['org-only-user'],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(taskRepo.save).not.toHaveBeenCalled();
+
+    taskRepo.findOne.mockResolvedValue({
+      id: 'task-1',
+      projectId: 'proj-1',
+      boardId: 'board-1',
+      boardColumnId: 'col-1',
+      title: 'Existing task',
+    });
+
+    await expect(
+      service.assignTask('proj-1', 'board-1', 'task-1', 'manager-1', {
+        assignees: [{ userId: 'org-only-user' }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(taskAssigneeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('allows assigning a user who is a project member', async () => {
+    projectRepo.findOne.mockResolvedValue(project);
+    orgMemberRepo.findOne.mockResolvedValue({
+      organizationId: 'org-1',
+      userId: 'manager-1',
+      role: OrganizationRole.OWNER,
+    });
+    boardRepo.findOne.mockResolvedValue(board);
+    taskRepo.findOne.mockResolvedValue({
+      id: 'task-1',
+      projectId: 'proj-1',
+      boardId: 'board-1',
+      boardColumnId: 'col-1',
+      title: 'Existing task',
+      priority: TaskPriority.MEDIUM,
+    });
+    userRepo.findBy.mockResolvedValue([
+      { id: 'proj-member-1', name: 'Bob', email: 'bob@example.com' },
+    ]);
+    projectMemberRepo.findBy.mockResolvedValue([
+      { projectId: 'proj-1', userId: 'proj-member-1', role: ProjectRole.MEMBER },
+    ]);
+    taskAssigneeRepo.find
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ taskId: 'task-1', userId: 'proj-member-1' }]);
+
+    const result = await service.assignTask('proj-1', 'board-1', 'task-1', 'manager-1', {
+      assignees: [{ userId: 'proj-member-1' }],
+    });
+
+    expect(taskAssigneeRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: 'task-1', userId: 'proj-member-1' }),
+    );
+    expect(result.assignees).toEqual([
+      { id: 'proj-member-1', name: 'Bob', email: 'bob@example.com' },
+    ]);
+  });
 });

@@ -206,7 +206,7 @@ export function TaskFormModal({
           <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>Assignees</span>
           {members.length === 0 ? (
             <div className="muted" style={{ fontSize: 12 }}>
-              No team members available yet. Add members in the Organization or Members tab.
+              No project members available yet. Add members to this project in the Members tab.
             </div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

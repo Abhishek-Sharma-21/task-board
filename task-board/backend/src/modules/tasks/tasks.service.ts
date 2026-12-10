@@ -709,6 +709,15 @@ export class TasksService {
     const dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
     this.validateDateRange(startDate, dueDate);
 
+    const validatedAssigneeIds =
+      dto.assigneeIds && dto.assigneeIds.length > 0
+        ? await this.validateEligibleAssignees(
+            projectId,
+            project.organizationId,
+            dto.assigneeIds,
+          )
+        : [];
+
     const lastTask = await this.taskRepo.findOne({
       where: { boardColumnId: column.id },
       order: { position: 'DESC' },
@@ -733,12 +742,14 @@ export class TasksService {
 
     const savedTask = await this.taskRepo.save(task);
 
-    if (dto.assigneeIds && dto.assigneeIds.length > 0) {
+    if (validatedAssigneeIds.length > 0) {
       const addedAssignees = await this.assignUsersToTask(
         savedTask.id,
-        dto.assigneeIds,
+        validatedAssigneeIds,
         userId,
         project.organizationId,
+        projectId,
+        true,
       );
       if (addedAssignees.length > 0) {
         await this.notificationsService?.emitToUsers({
@@ -1082,11 +1093,11 @@ export class TasksService {
 
   // --- Assignees ---
 
-  private async assignUsersToTask(
-    taskId: string,
-    userIds: string[],
-    assignedById: string,
+  /** Verify all candidate assignees exist and belong to the target project. */
+  private async validateEligibleAssignees(
+    projectId: string,
     organizationId: string,
+    userIds: string[],
   ): Promise<string[]> {
     const uniqueUserIds = [...new Set(userIds)];
     if (uniqueUserIds.length === 0) return [];
@@ -1096,34 +1107,49 @@ export class TasksService {
       throw new NotFoundException('One or more users not found');
     }
 
-    const org = this.orgRepo
-      ? await this.orgRepo.findOne({ where: { id: organizationId } })
-      : null;
+    const [org, projectMembers] = await Promise.all([
+      this.orgRepo
+        ? this.orgRepo.findOne({ where: { id: organizationId } })
+        : Promise.resolve(null),
+      this.projectMemberRepo.findBy({
+        projectId,
+        userId: In(uniqueUserIds),
+      }),
+    ]);
 
+    const memberIds = new Set(projectMembers.map((pm) => pm.userId));
     if (org?.workspaceType === WorkspaceType.PERSONAL) {
-      const task = await this.findTask(taskId);
-      const projectMembers = await this.projectMemberRepo.findBy({
-        projectId: task.projectId,
-        userId: In(uniqueUserIds),
-      });
-      const memberIds = new Set(projectMembers.map((pm) => pm.userId));
       memberIds.add(org.ownerId);
-      const allEligible = uniqueUserIds.every((uid) => memberIds.has(uid));
-      if (!allEligible) {
-        throw new BadRequestException(
-          'One or more users are not members of this project',
-        );
-      }
-    } else {
-      const organizationMembers = await this.organizationMemberRepo.findBy({
+    }
+
+    const allEligible = uniqueUserIds.every((uid) => memberIds.has(uid));
+    if (!allEligible) {
+      throw new BadRequestException(
+        'One or more users are not members of this project',
+      );
+    }
+
+    return uniqueUserIds;
+  }
+
+  private async assignUsersToTask(
+    taskId: string,
+    userIds: string[],
+    assignedById: string,
+    organizationId: string,
+    projectId?: string,
+    alreadyValidated = false,
+  ): Promise<string[]> {
+    let uniqueUserIds = [...new Set(userIds)];
+    if (uniqueUserIds.length === 0) return [];
+
+    if (!alreadyValidated) {
+      const targetProjectId = projectId ?? (await this.findTask(taskId)).projectId;
+      uniqueUserIds = await this.validateEligibleAssignees(
+        targetProjectId,
         organizationId,
-        userId: In(uniqueUserIds),
-      });
-      if (organizationMembers.length !== uniqueUserIds.length) {
-        throw new BadRequestException(
-          'One or more users are not members of this organization',
-        );
-      }
+        uniqueUserIds,
+      );
     }
 
     const existing = await this.taskAssigneeRepo.find({ where: { taskId } });
@@ -1196,6 +1222,7 @@ export class TasksService {
       dto.assignees.map((a) => a.userId),
       userId,
       project.organizationId,
+      projectId,
     );
 
     if (newlyAssigned.length > 0) {

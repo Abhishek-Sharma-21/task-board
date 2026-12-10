@@ -3,7 +3,10 @@ import { Modal } from '../../../components/ui/Modal';
 import { MembersListSkeleton } from '../../../components/ui/Skeleton';
 import { useProjectStore } from '../store/project.store';
 import { useAuthStore } from '../../auth/store/auth.store';
-import type { ProjectMember, ProjectMemberRole } from '../types/project.types';
+import { organizationMemberApi } from '../../organizations/api/organization-member.api';
+import type { WorkspaceType } from '../../organizations/types/organization.types';
+import { projectApi } from '../api/project.api';
+import type { PersonalCollaborator, ProjectMember, ProjectMemberRole } from '../types/project.types';
 
 const roleOptions: ProjectMemberRole[] = ['Manager', 'Admin', 'Member', 'Viewer'];
 
@@ -24,10 +27,12 @@ function roleBadge(role: ProjectMemberRole) {
 
 interface ProjectMembersSectionProps {
   projectId: string;
+  organizationId?: string;
+  workspaceType?: WorkspaceType;
   organizationRole?: 'Owner' | 'Admin' | 'Member';
 }
 
-export function ProjectMembersSection({ projectId, organizationRole }: ProjectMembersSectionProps) {
+export function ProjectMembersSection({ projectId, organizationId, workspaceType, organizationRole }: ProjectMembersSectionProps) {
   const {
     members,
     membersPagination,
@@ -44,8 +49,9 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
     setMembersError,
   } = useProjectStore();
 
-  const { user: currentUser } = useAuthStore();
+  const { user: currentUser, accessToken } = useAuthStore();
   const currentUserId = currentUser?.id ?? null;
+  const isPersonal = workspaceType === 'PERSONAL';
 
   // Organization OWNER/ADMIN can manage all projects.
   // Otherwise, only project MANAGER/ADMIN can manage members.
@@ -58,7 +64,11 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
 
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
-  const [newUserId, setNewUserId] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [candidates, setCandidates] = useState<PersonalCollaborator[]>([]);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<ProjectMember | null>(null);
 
   useEffect(() => {
@@ -73,21 +83,80 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
     return () => window.clearTimeout(handle);
   }, [search, projectId, fetchMembers]);
 
+  useEffect(() => {
+    if (!showAdd) return;
+    let cancelled = false;
+    setCandidates([]);
+    setCandidatesError(null);
+    setCandidatesLoading(true);
+    void (async () => {
+      try {
+        let result: PersonalCollaborator[] = [];
+        if (isPersonal) {
+          result = (await projectApi.listPersonalCollaborators(accessToken)).data;
+        } else if (organizationId) {
+          const res = await organizationMemberApi.list(
+            organizationId,
+            { limit: 100, sortOrder: 'ASC' },
+            accessToken,
+          );
+          result = res.data.map((m) => ({ id: m.userId, name: m.name, email: m.email }));
+        }
+        if (!cancelled) setCandidates(result);
+      } catch (err) {
+        if (!cancelled) {
+          setCandidatesError(
+            err instanceof Error ? err.message : 'Failed to load available members',
+          );
+        }
+      } finally {
+        if (!cancelled) setCandidatesLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showAdd, isPersonal, organizationId, accessToken]);
+
+  const existingUserIds = new Set(members.map((m) => m.userId));
+  const availableCandidates = candidates.filter((c) => !existingUserIds.has(c.id));
+
   async function handleAddMember() {
     clearMembersError();
-    const email = newUserId.trim();
-    if (!email) return;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      setMembersError('Please enter a valid email address.');
+    const email = inviteEmail.trim();
+    if (selectedUserId) {
+      const created = await addMember(projectId, { userId: selectedUserId });
+      if (created) {
+        setSelectedUserId('');
+        setInviteEmail('');
+        setShowAdd(false);
+      }
       return;
     }
-    const created = await addMember(projectId, { email });
-    if (created) {
-      setNewUserId('');
-      setShowAdd(false);
+    if (isPersonal && email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        setMembersError('Please enter a valid email address.');
+        return;
+      }
+      const created = await addMember(projectId, { email });
+      if (created) {
+        setSelectedUserId('');
+        setInviteEmail('');
+        setShowAdd(false);
+      }
+      return;
     }
+    setMembersError(
+      isPersonal
+        ? 'Select a collaborator or enter an email address.'
+        : 'Select an organization member.',
+    );
   }
+
+  const canSubmitAdd = membersAdding
+    ? false
+    : Boolean(selectedUserId) || (isPersonal && Boolean(inviteEmail.trim()));
 
   async function handleRoleChange(member: ProjectMember, role: ProjectMemberRole) {
     clearMembersError();
@@ -114,7 +183,16 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
           </div>
         </div>
         {canManage && (
-          <button className="btn-primary" onClick={() => { clearMembersError(); setNewUserId(''); setShowAdd(true); }} style={{ minHeight: 38, padding: '0 14px' }}>
+          <button
+            className="btn-primary"
+            onClick={() => {
+              clearMembersError();
+              setSelectedUserId('');
+              setInviteEmail('');
+              setShowAdd(true);
+            }}
+            style={{ minHeight: 38, padding: '0 14px' }}
+          >
             + Add member
           </button>
         )}
@@ -232,25 +310,69 @@ export function ProjectMembersSection({ projectId, organizationRole }: ProjectMe
       <Modal open={showAdd} title="Add project member" onClose={() => { if (!membersAdding) setShowAdd(false); }}>
         <form onSubmit={(e) => { e.preventDefault(); void handleAddMember(); }} style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Email</span>
-            <input
-              value={newUserId}
-              onChange={(e) => setNewUserId(e.target.value)}
-              placeholder="Enter user email"
-              required
-              autoFocus
-              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
-            />
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>
+              {isPersonal ? 'Collaborator' : 'Organization member'}
+            </span>
+            <select
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(e.target.value)}
+              aria-label={isPersonal ? 'Select collaborator' : 'Select organization member'}
+              disabled={candidatesLoading || membersAdding}
+              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
+            >
+              <option value="">
+                {candidatesLoading
+                  ? 'Loading members...'
+                  : availableCandidates.length === 0
+                    ? 'No available members'
+                    : 'Select a member'}
+              </option>
+              {availableCandidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name || c.email} ({c.email})
+                </option>
+              ))}
+            </select>
           </label>
-          <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
-            Enter the user&apos;s email address. The user must already be a member of the organization.
-          </p>
+          {candidatesError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{candidatesError}</div>}
+          {!isPersonal && !candidatesLoading && !candidatesError && availableCandidates.length === 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+              Every organization member is already on this project.
+            </p>
+          )}
+          {isPersonal && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6A6E85', fontSize: 12 }}>
+                <span style={{ flex: 1, height: 1, background: '#E7E5E0' }} />
+                or invite someone new
+                <span style={{ flex: 1, height: 1, background: '#E7E5E0' }} />
+              </div>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Email</span>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="Enter user email"
+                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                />
+              </label>
+              <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+                Collaborators are people already on your personal projects. New people must have a registered account.
+              </p>
+            </>
+          )}
+          {!isPersonal && (
+            <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+              Choose a member of this organization to add to the project.
+            </p>
+          )}
           {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="btn-ghost" onClick={() => { if (!membersAdding) setShowAdd(false); }} disabled={membersAdding} style={{ minHeight: 38, padding: '0 14px', opacity: membersAdding ? 0.7 : 1 }}>
               Cancel
             </button>
-            <button className="btn-primary" type="submit" disabled={membersAdding} style={{ minHeight: 38, padding: '0 14px', opacity: membersAdding ? 0.7 : 1 }}>
+            <button className="btn-primary" type="submit" disabled={!canSubmitAdd} style={{ minHeight: 38, padding: '0 14px', opacity: canSubmitAdd ? 1 : 0.6 }}>
               {membersAdding ? 'Adding...' : 'Add member'}
             </button>
           </div>

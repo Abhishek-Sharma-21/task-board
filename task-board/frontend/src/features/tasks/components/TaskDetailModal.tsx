@@ -336,7 +336,7 @@ export function TaskDetailModal({
               </select>
             ) : (
               <span className="muted" style={{ fontSize: 12 }}>
-                {members.length === 0 ? 'No team members available' : 'All members assigned'}
+                {members.length === 0 ? 'No project members available' : 'All project members assigned'}
               </span>
             )}
           </div>

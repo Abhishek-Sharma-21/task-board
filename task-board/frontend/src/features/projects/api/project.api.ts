@@ -12,6 +12,7 @@ import type {
   ProjectMember,
   ProjectMemberQuery,
   ProjectMembersListResponse,
+  PersonalCollaboratorsResponse,
   UpdateProjectMemberRoleInput,
 } from '../types/project.types';
 
@@ -44,6 +45,16 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
 export const projectApi = {
   listShared(token?: string | null) {
     return apiClient.get<SharedProjectsResponse>('/projects/shared', authHeaders(token));
+  },
+
+  listPersonalCollaborators(token?: string | null, search?: string) {
+    const params = new URLSearchParams();
+    if (search?.trim()) params.set('search', search.trim());
+    const qs = params.toString();
+    return apiClient.get<PersonalCollaboratorsResponse>(
+      `/projects/personal-collaborators${qs ? `?${qs}` : ''}`,
+      authHeaders(token),
+    );
   },
 
   list(organizationId: string, query?: ProjectQuery, token?: string | null) {

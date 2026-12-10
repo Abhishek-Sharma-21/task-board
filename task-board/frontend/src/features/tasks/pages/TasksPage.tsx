@@ -119,8 +119,8 @@ export function TasksPage({
     if (!projectId) return;
     void fetchBoards(projectId);
     const token = useAuthStore.getState().accessToken;
-    void fetchAssignableMembers(projectId, organizationId, token).then(setMembers);
-  }, [projectId, organizationId, fetchBoards]);
+    void fetchAssignableMembers(projectId, token).then(setMembers);
+  }, [projectId, fetchBoards]);
 
   useEffect(() => {
     if (!projectId || !board?.id) return;

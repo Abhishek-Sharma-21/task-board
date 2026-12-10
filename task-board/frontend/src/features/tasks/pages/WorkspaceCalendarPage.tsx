@@ -149,6 +149,9 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
       <div
         className="panel"
         style={{
+          position: 'relative',
+          zIndex: 0,
+          isolation: 'isolate',
           padding: 16,
           background: '#FFFFFF',
           borderRadius: 16,

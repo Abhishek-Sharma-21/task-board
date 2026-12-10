@@ -116,8 +116,8 @@ export function BoardPage({
       void fetchBoards(projectId, preferredBoardIdRef.current);
     }
     const token = useAuthStore.getState().accessToken;
-    void fetchAssignableMembers(projectId, organizationId, token).then(setMembers);
-  }, [projectId, organizationId, isEmbedded, fetchBoards]);
+    void fetchAssignableMembers(projectId, token).then(setMembers);
+  }, [projectId, isEmbedded, fetchBoards]);
 
   const board = currentBoard ?? boards[0] ?? null;
 

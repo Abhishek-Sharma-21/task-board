@@ -85,7 +85,7 @@ export function AssignTaskModal({
 
         {members.length === 0 ? (
           <div className="empty" style={{ padding: 20, textAlign: 'center' }}>
-            No team members found. Add members in the Organization or Members tab first.
+            No project members found. Add members to this project in the Members tab first.
           </div>
         ) : filteredMembers.length === 0 ? (
           <div className="muted" style={{ padding: 12, textAlign: 'center' }}>

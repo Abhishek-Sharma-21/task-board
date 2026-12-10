@@ -386,7 +386,12 @@ export function ProjectDetailsPage() {
           />
         )}
         {tab === 'Members' && (
-          <ProjectMembersSection projectId={projectId} organizationRole={organization?.role} />
+          <ProjectMembersSection
+            projectId={projectId}
+            organizationId={organizationId}
+            workspaceType={organization?.workspaceType}
+            organizationRole={organization?.role}
+          />
         )}
         {tab === 'Settings' && (
           <ProjectSettingsSection

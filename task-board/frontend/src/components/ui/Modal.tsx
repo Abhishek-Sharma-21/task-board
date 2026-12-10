@@ -1,4 +1,5 @@
 ﻿import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   open: boolean;
@@ -20,7 +21,7 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
 
   if (!open) return null;
 
-  return (
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
@@ -33,7 +34,7 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
         display: 'grid',
         placeItems: 'center',
         padding: 20,
-        zIndex: 1000,
+        zIndex: 1200,
       }}
     >
       <div
@@ -74,4 +75,10 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return dialog;
+  }
+
+  return createPortal(dialog, document.body);
 }

@@ -119,8 +119,19 @@ export interface ProjectMemberQuery {
   limit?: number;
 }
 
-export interface AddProjectMemberInput {
+export interface PersonalCollaborator {
+  id: string;
+  name: string;
   email: string;
+}
+
+export interface PersonalCollaboratorsResponse {
+  data: PersonalCollaborator[];
+}
+
+export interface AddProjectMemberInput {
+  userId?: string;
+  email?: string;
 }
 
 export interface UpdateProjectMemberRoleInput {
