@@ -2,8 +2,11 @@ import { apiClient } from '../../../lib/api-client';
 import type {
   Task,
   MyTaskItem,
+  PaginatedMyTasksResponse,
+  MySpaceQuery,
   MySpaceResponse,
   TaskScopeFilter,
+  DashboardQuery,
   DashboardOverviewResponse,
   CreateTaskInput,
   UpdateTaskInput,
@@ -19,11 +22,17 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
   return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 }
 
-function buildScopeQuery(filter?: TaskScopeFilter): string {
-  if (!filter) return '';
+function buildQueryParams(record?: Record<string, unknown>): string {
+  if (!record) return '';
   const params = new URLSearchParams();
-  if (filter.organizationId) params.set('organizationId', filter.organizationId);
-  if (filter.workspaceType) params.set('workspaceType', filter.workspaceType);
+  for (const [key, value] of Object.entries(record)) {
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value === 'boolean') {
+      if (value) params.set(key, 'true');
+    } else {
+      params.set(key, String(value));
+    }
+  }
   const qs = params.toString();
   return qs ? `?${qs}` : '';
 }
@@ -32,18 +41,31 @@ export const tasksApi = {
   // --- Cross-project tasks & dashboard ---
 
   listMy(token?: string | null, filter?: TaskScopeFilter) {
-    return apiClient.get<MyTaskItem[]>(`/tasks/my${buildScopeQuery(filter)}`, authHeaders(token));
-  },
-
-  dashboard(token?: string | null, filter?: TaskScopeFilter) {
-    return apiClient.get<DashboardOverviewResponse>(
-      `/tasks/dashboard${buildScopeQuery(filter)}`,
+    return apiClient.get<MyTaskItem[]>(
+      `/tasks/my${buildQueryParams(filter as Record<string, unknown> | undefined)}`,
       authHeaders(token),
     );
   },
 
-  mySpace(token?: string | null) {
-    return apiClient.get<MySpaceResponse>('/tasks/my-space', authHeaders(token));
+  listMyPaged(token?: string | null, filter?: TaskScopeFilter) {
+    return apiClient.get<PaginatedMyTasksResponse>(
+      `/tasks/my${buildQueryParams({ ...filter, page: filter?.page ?? 1, limit: filter?.limit ?? 10 })}`,
+      authHeaders(token),
+    );
+  },
+
+  dashboard(token?: string | null, filter?: DashboardQuery) {
+    return apiClient.get<DashboardOverviewResponse>(
+      `/tasks/dashboard${buildQueryParams(filter as Record<string, unknown> | undefined)}`,
+      authHeaders(token),
+    );
+  },
+
+  mySpace(token?: string | null, query?: MySpaceQuery) {
+    return apiClient.get<MySpaceResponse>(
+      `/tasks/my-space${buildQueryParams(query as Record<string, unknown> | undefined)}`,
+      authHeaders(token),
+    );
   },
 
   // --- Task CRUD ---

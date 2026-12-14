@@ -1,33 +1,98 @@
-﻿import { createBrowserRouter, Navigate } from 'react-router-dom';
+﻿import { lazy, Suspense, type ReactNode } from 'react';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
-import { LoginPage } from '../features/auth/pages/LoginPage';
-import { VerifyEmailPage } from '../features/auth/pages/VerifyEmailPage';
+import { DashboardSkeleton } from '../components/ui/Skeleton';
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute';
 import { PublicOnlyRoute } from '../features/auth/components/PublicOnlyRoute';
-import { BoardPage } from '../features/boards/pages/BoardPage';
-import { TasksPage } from '../features/tasks/pages/TasksPage';
-import { AllTasksPage } from '../features/tasks/pages/AllTasksPage';
-import { LandingPage } from '../features/landing/pages/LandingPage';
-import { OrganizationDetailsPage } from '../features/organizations/pages/OrganizationDetailsPage';
-import { ReceivedInvitationsPage } from '../features/organizations/pages/ReceivedInvitationsPage';
-import { NotificationsSettingsPage } from '../features/notifications/pages/NotificationsSettingsPage';
-import { PersonalSettingsPage } from '../features/organizations/pages/PersonalSettingsPage';
-import { CentralSettingsPage } from '../features/settings/pages/CentralSettingsPage';
-import { ProjectDetailsPage } from '../features/projects/pages/ProjectDetailsPage';
-import { SharedWithMePage } from '../features/projects/pages/SharedWithMePage';
-import { WorkspaceProjectsPage } from '../features/projects/pages/WorkspaceProjectsPage';
-import { MySpacePage } from '../features/tasks/pages/MySpacePage';
-import { OverallDashboardPage } from '../features/tasks/pages/OverallDashboardPage';
-import { WorkspaceCalendarPage } from '../features/tasks/pages/WorkspaceCalendarPage';
-import { WorkspaceTasksViewPage } from '../features/tasks/pages/WorkspaceTasksViewPage';
+
+const LandingPage = lazy(() =>
+  import('../features/landing/pages/LandingPage').then((m) => ({ default: m.LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import('../features/auth/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('../features/auth/pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
+);
+const BoardPage = lazy(() =>
+  import('../features/boards/pages/BoardPage').then((m) => ({ default: m.BoardPage })),
+);
+const TasksPage = lazy(() =>
+  import('../features/tasks/pages/TasksPage').then((m) => ({ default: m.TasksPage })),
+);
+const AllTasksPage = lazy(() =>
+  import('../features/tasks/pages/AllTasksPage').then((m) => ({ default: m.AllTasksPage })),
+);
+const OverallDashboardPage = lazy(() =>
+  import('../features/tasks/pages/OverallDashboardPage').then((m) => ({
+    default: m.OverallDashboardPage,
+  })),
+);
+const MySpacePage = lazy(() =>
+  import('../features/tasks/pages/MySpacePage').then((m) => ({ default: m.MySpacePage })),
+);
+const WorkspaceCalendarPage = lazy(() =>
+  import('../features/tasks/pages/WorkspaceCalendarPage').then((m) => ({
+    default: m.WorkspaceCalendarPage,
+  })),
+);
+const WorkspaceTasksViewPage = lazy(() =>
+  import('../features/tasks/pages/WorkspaceTasksViewPage').then((m) => ({
+    default: m.WorkspaceTasksViewPage,
+  })),
+);
+const WorkspaceProjectsPage = lazy(() =>
+  import('../features/projects/pages/WorkspaceProjectsPage').then((m) => ({
+    default: m.WorkspaceProjectsPage,
+  })),
+);
+const ProjectDetailsPage = lazy(() =>
+  import('../features/projects/pages/ProjectDetailsPage').then((m) => ({
+    default: m.ProjectDetailsPage,
+  })),
+);
+const SharedWithMePage = lazy(() =>
+  import('../features/projects/pages/SharedWithMePage').then((m) => ({
+    default: m.SharedWithMePage,
+  })),
+);
+const OrganizationDetailsPage = lazy(() =>
+  import('../features/organizations/pages/OrganizationDetailsPage').then((m) => ({
+    default: m.OrganizationDetailsPage,
+  })),
+);
+const ReceivedInvitationsPage = lazy(() =>
+  import('../features/organizations/pages/ReceivedInvitationsPage').then((m) => ({
+    default: m.ReceivedInvitationsPage,
+  })),
+);
+const PersonalSettingsPage = lazy(() =>
+  import('../features/organizations/pages/PersonalSettingsPage').then((m) => ({
+    default: m.PersonalSettingsPage,
+  })),
+);
+const CentralSettingsPage = lazy(() =>
+  import('../features/settings/pages/CentralSettingsPage').then((m) => ({
+    default: m.CentralSettingsPage,
+  })),
+);
+const NotificationsSettingsPage = lazy(() =>
+  import('../features/notifications/pages/NotificationsSettingsPage').then((m) => ({
+    default: m.NotificationsSettingsPage,
+  })),
+);
+
+function withSuspense(element: ReactNode) {
+  return <Suspense fallback={<DashboardSkeleton />}>{element}</Suspense>;
+}
 
 export const router = createBrowserRouter([
-  { path: '/', element: <LandingPage /> },
+  { path: '/', element: withSuspense(<LandingPage />) },
   {
     path: '/login',
     element: (
       <PublicOnlyRoute>
-        <LoginPage />
+        {withSuspense(<LoginPage />)}
       </PublicOnlyRoute>
     ),
   },
@@ -35,7 +100,7 @@ export const router = createBrowserRouter([
     path: '/verify-email',
     element: (
       <PublicOnlyRoute>
-        <VerifyEmailPage />
+        {withSuspense(<VerifyEmailPage />)}
       </PublicOnlyRoute>
     ),
   },
@@ -46,24 +111,27 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { path: '/organizations/:organizationId/projects/:projectId/board', element: <BoardPage /> },
-      { path: '/organizations/:organizationId/projects/:projectId/tasks', element: <TasksPage /> },
-      { path: '/dashboard', element: <OverallDashboardPage /> },
-      { path: '/board', element: <AllTasksPage /> },
-      { path: '/projects', element: <WorkspaceProjectsPage scope="organization" /> },
-      { path: '/tasks', element: <WorkspaceTasksViewPage scope="organization" /> },
-      { path: '/calendar', element: <WorkspaceCalendarPage scope="organization" /> },
-      { path: '/my-space', element: <MySpacePage /> },
-      { path: '/personal/projects', element: <WorkspaceProjectsPage scope="personal" /> },
-      { path: '/personal/tasks', element: <WorkspaceTasksViewPage scope="personal" /> },
-      { path: '/personal/calendar', element: <WorkspaceCalendarPage scope="personal" /> },
-      { path: '/shared-with-me', element: <SharedWithMePage /> },
-      { path: '/organizations/:id', element: <OrganizationDetailsPage /> },
-      { path: '/organizations/:organizationId/projects/:projectId', element: <ProjectDetailsPage /> },
-      { path: '/invitations', element: <ReceivedInvitationsPage /> },
-      { path: '/settings', element: <CentralSettingsPage /> },
-      { path: '/settings/notifications', element: <NotificationsSettingsPage /> },
-      { path: '/settings/personal', element: <PersonalSettingsPage /> },
+      { path: '/organizations/:organizationId/projects/:projectId/board', element: withSuspense(<BoardPage />) },
+      { path: '/organizations/:organizationId/projects/:projectId/tasks', element: withSuspense(<TasksPage />) },
+      { path: '/dashboard', element: withSuspense(<OverallDashboardPage />) },
+      { path: '/board', element: withSuspense(<AllTasksPage />) },
+      { path: '/projects', element: withSuspense(<WorkspaceProjectsPage scope="organization" />) },
+      { path: '/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="organization" />) },
+      { path: '/calendar', element: withSuspense(<WorkspaceCalendarPage scope="organization" />) },
+      { path: '/my-space', element: withSuspense(<MySpacePage />) },
+      { path: '/personal/projects', element: withSuspense(<WorkspaceProjectsPage scope="personal" />) },
+      { path: '/personal/projects/:projectId', element: withSuspense(<ProjectDetailsPage />) },
+      { path: '/personal/projects/:projectId/board', element: withSuspense(<BoardPage />) },
+      { path: '/personal/projects/:projectId/tasks', element: withSuspense(<TasksPage />) },
+      { path: '/personal/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="personal" />) },
+      { path: '/personal/calendar', element: withSuspense(<WorkspaceCalendarPage scope="personal" />) },
+      { path: '/shared-with-me', element: withSuspense(<SharedWithMePage />) },
+      { path: '/organizations/:id', element: withSuspense(<OrganizationDetailsPage />) },
+      { path: '/organizations/:organizationId/projects/:projectId', element: withSuspense(<ProjectDetailsPage />) },
+      { path: '/invitations', element: withSuspense(<ReceivedInvitationsPage />) },
+      { path: '/settings', element: withSuspense(<CentralSettingsPage />) },
+      { path: '/settings/notifications', element: withSuspense(<NotificationsSettingsPage />) },
+      { path: '/settings/personal', element: withSuspense(<PersonalSettingsPage />) },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

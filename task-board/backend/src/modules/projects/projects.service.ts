@@ -237,22 +237,66 @@ export class ProjectsService {
   }
 
   // GET SHARED WITH ME PROJECTS
-  public async getSharedWithMeProjects(userId: string) {
-    const memberships = await this.projectMemberRepo.find({
-      where: { userId },
-      relations: {
-        project: {
-          organization: true,
-        },
-      },
-      order: { joinedAt: 'DESC' },
-    });
+  public async getSharedWithMeProjects(
+    userId: string,
+    query?: { page?: number; limit?: number },
+  ) {
+    const hasPagination =
+      query?.page !== undefined || query?.limit !== undefined;
+    const page = hasPagination
+      ? Math.max(1, Math.floor(Number(query?.page) || 1))
+      : 1;
+    const limit = hasPagination
+      ? Math.min(100, Math.max(1, Math.floor(Number(query?.limit) || 9)))
+      : 100;
 
-    const shared = memberships.filter((pm) => {
-      const org = pm.project?.organization;
-      if (!pm.project || !org) return false;
-      return org.workspaceType === WorkspaceType.PERSONAL && org.ownerId !== userId;
-    });
+    let shared: ProjectMember[];
+    let total: number;
+
+    if (typeof this.projectMemberRepo.createQueryBuilder === 'function') {
+      const qb = this.projectMemberRepo
+        .createQueryBuilder('pm')
+        .innerJoinAndSelect('pm.project', 'project')
+        .innerJoinAndSelect('project.organization', 'organization')
+        .where('pm.userId = :userId', { userId })
+        .andWhere('organization.workspaceType = :personalType', {
+          personalType: WorkspaceType.PERSONAL,
+        })
+        .andWhere('organization.ownerId != :userId', { userId })
+        .orderBy('pm.joinedAt', 'DESC');
+
+      if (hasPagination) {
+        qb.skip((page - 1) * limit).take(limit);
+        [shared, total] = await qb.getManyAndCount();
+      } else {
+        shared = await qb.getMany();
+        total = shared.length;
+      }
+    } else {
+      const memberships = await this.projectMemberRepo.find({
+        where: { userId },
+        relations: {
+          project: {
+            organization: true,
+          },
+        },
+        order: { joinedAt: 'DESC' },
+      });
+
+      const allShared = memberships.filter((pm) => {
+        const org = pm.project?.organization;
+        if (!pm.project || !org) return false;
+        return (
+          org.workspaceType === WorkspaceType.PERSONAL && org.ownerId !== userId
+        );
+      });
+      total = allShared.length;
+      shared = hasPagination
+        ? allShared.slice((page - 1) * limit, page * limit)
+        : allShared;
+    }
+
+    const effectiveLimit = hasPagination ? limit : Math.max(1, total);
 
     return {
       data: shared.map((pm) => ({
@@ -271,6 +315,12 @@ export class ProjectsService {
         role: pm.role,
         joinedAt: pm.joinedAt,
       })),
+      pagination: {
+        total,
+        page,
+        limit: effectiveLimit,
+        totalPages: Math.max(1, Math.ceil(total / effectiveLimit)),
+      },
     };
   }
 

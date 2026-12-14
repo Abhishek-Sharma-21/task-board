@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '../../../components/ui/Modal';
+import { Pagination } from '../../../components/ui/Pagination';
 import { CardGridSkeleton } from '../../../components/ui/Skeleton';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectForm } from '../components/ProjectForm';
 import { useProjectStore } from '../store/project.store';
 import type { CreateProjectInput, Project, ProjectPriority, ProjectStatus } from '../types/project.types';
+import type { WorkspaceType } from '../../organizations/types/organization.types';
 
 interface OrganizationProjectsSectionProps {
   organizationId: string;
   canManage: boolean;
+  workspaceType?: WorkspaceType;
 }
 
 const statusOptions: Array<ProjectStatus | 'All'> = ['All', 'Planning', 'Active', 'On Hold', 'Completed', 'Cancelled'];
 const priorityOptions: Array<ProjectPriority | 'All'> = ['All', 'Low', 'Medium', 'High', 'Urgent'];
 
-export function OrganizationProjectsSection({ organizationId, canManage }: OrganizationProjectsSectionProps) {
+export function OrganizationProjectsSection({ organizationId, canManage, workspaceType }: OrganizationProjectsSectionProps) {
   const navigate = useNavigate();
   const {
     projects,
@@ -41,18 +44,18 @@ export function OrganizationProjectsSection({ organizationId, canManage }: Organ
 
   useEffect(() => {
     setSearch('');
-    setQuery({ page: 1, search: undefined, status: undefined, priority: undefined });
-    void fetchProjects(organizationId, { page: 1, limit: 12, search: undefined, status: undefined, priority: undefined });
-  }, [organizationId, fetchProjects, setQuery]);
+    setQuery({ page: 1, limit: 10, search: undefined, status: undefined, priority: undefined });
+    void fetchProjects(organizationId, { page: 1, limit: 10, search: undefined, status: undefined, priority: undefined }, false, workspaceType);
+  }, [organizationId, fetchProjects, setQuery, workspaceType]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
       const trimmed = search.trim();
       if ((query.search ?? '') === trimmed) return;
-      void fetchProjects(organizationId, { page: 1, search: trimmed || undefined });
+      void fetchProjects(organizationId, { page: 1, search: trimmed || undefined }, false, workspaceType);
     }, 300);
     return () => window.clearTimeout(handle);
-  }, [search, organizationId, fetchProjects, query.search]);
+  }, [search, organizationId, fetchProjects, query.search, workspaceType]);
 
   const totalLabel = useMemo(() => {
     if (!pagination) return `${projects.length} projects`;
@@ -64,7 +67,12 @@ export function OrganizationProjectsSection({ organizationId, canManage }: Organ
     const created = await createProject(organizationId, input);
     if (created) {
       setShowCreate(false);
-      navigate(`/organizations/${organizationId}/projects/${created.id}/board`);
+      // Navigate based on workspace type
+      if (workspaceType === 'PERSONAL') {
+        navigate(`/personal/projects/${created.id}/board`);
+      } else {
+        navigate(`/organizations/${organizationId}/projects/${created.id}/board`);
+      }
     }
   }
 
@@ -83,20 +91,20 @@ export function OrganizationProjectsSection({ organizationId, canManage }: Organ
       setPendingDelete(null);
       const nextPage =
         projects.length === 1 && (query.page ?? 1) > 1 ? (query.page ?? 1) - 1 : (query.page ?? 1);
-      void fetchProjects(organizationId, { page: nextPage });
+      void fetchProjects(organizationId, { page: nextPage }, false, workspaceType);
     }
   }
 
   function onStatusChange(value: ProjectStatus | 'All') {
-    void fetchProjects(organizationId, { page: 1, status: value === 'All' ? undefined : value });
+    void fetchProjects(organizationId, { page: 1, status: value === 'All' ? undefined : value }, false, workspaceType);
   }
 
   function onPriorityChange(value: ProjectPriority | 'All') {
-    void fetchProjects(organizationId, { page: 1, priority: value === 'All' ? undefined : value });
+    void fetchProjects(organizationId, { page: 1, priority: value === 'All' ? undefined : value }, false, workspaceType);
   }
 
   function onPageChange(page: number) {
-    void fetchProjects(organizationId, { page });
+    void fetchProjects(organizationId, { page }, false, workspaceType);
   }
 
   return (
@@ -161,32 +169,16 @@ export function OrganizationProjectsSection({ organizationId, canManage }: Organ
         </div>
       )}
 
-      {pagination && pagination.totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 13, color: '#6A6E85' }}>
-            Page {pagination.page} of {pagination.totalPages}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={pagination.page <= 1 || loading}
-              onClick={() => onPageChange(pagination.page - 1)}
-              style={{ minHeight: 34, padding: '0 12px' }}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={pagination.page >= pagination.totalPages || loading}
-              onClick={() => onPageChange(pagination.page + 1)}
-              style={{ minHeight: 34, padding: '0 12px' }}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+      {pagination && (
+        <Pagination
+          showWhenSinglePage
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          pageSize={pagination.limit}
+          disabled={loading}
+          onPageChange={onPageChange}
+        />
       )}
 
       <Modal open={showCreate} title="Create project" onClose={() => { if (!creating) setShowCreate(false); }}>

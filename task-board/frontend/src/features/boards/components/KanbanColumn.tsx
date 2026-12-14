@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, Plus } from 'lucide-react';
+import { Pagination } from '../../../components/ui/Pagination';
 import { TaskCard } from '../../tasks/components/TaskCard';
 import { COLUMN_TYPE_CONFIG } from '../../tasks/components/task-ui.utils';
 import type { Task } from '../../tasks/types/task.types';
@@ -51,7 +53,9 @@ interface KanbanColumnProps {
   onAssignTask: (taskId: string) => void;
 }
 
-/** Static workflow Kanban column supporting droppable task drag-and-drop and quick task creation. */
+const COLUMN_PAGE_SIZE = 10;
+
+/** Static workflow Kanban column supporting droppable task drag-and-drop, quick task creation, and page-wise pagination. */
 export function KanbanColumn({
   column,
   tasks,
@@ -63,6 +67,21 @@ export function KanbanColumn({
     id: column.id,
     data: { type: 'column', column },
   });
+
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(tasks.length / COLUMN_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  const visibleTasks = tasks.slice(
+    (currentPage - 1) * COLUMN_PAGE_SIZE,
+    currentPage * COLUMN_PAGE_SIZE,
+  );
 
   const typeMeta = COLUMN_TYPE_CONFIG[column.type] ?? COLUMN_TYPE_CONFIG.CUSTOM;
   const overWip = column.workLimit != null && tasks.length > column.workLimit;
@@ -143,7 +162,7 @@ export function KanbanColumn({
       </div>
 
       {/* Tasks list */}
-      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={visibleTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <div
           style={{
             display: 'flex',
@@ -167,7 +186,7 @@ export function KanbanColumn({
               Drop tasks here or add one below
             </div>
           ) : (
-            tasks.map((task) => (
+            visibleTasks.map((task) => (
               <SortableTaskItem
                 key={task.id}
                 task={task}
@@ -179,6 +198,18 @@ export function KanbanColumn({
           )}
         </div>
       </SortableContext>
+
+      {totalPages > 1 && (
+        <div style={{ paddingTop: 4 }}>
+          <Pagination
+            compact
+            page={currentPage}
+            totalPages={totalPages}
+            pageSize={COLUMN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
 
       {/* Quick add task */}
       <button

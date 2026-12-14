@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Search,
 } from 'lucide-react';
+import { Pagination, paginateItems } from '../../../components/ui/Pagination';
 import { DashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -34,6 +35,9 @@ import type {
 import type { BoardColumnType } from '../../boards/types/board.types';
 
 type DashboardSection = 'ALL' | 'ORGANIZATIONS' | 'PROJECTS' | 'BOARDS' | 'TASKS';
+
+const DASHBOARD_CARD_PAGE_SIZE = 6;
+const DASHBOARD_TASK_PAGE_SIZE = 10;
 
 const ORG_ROLE_STYLES: Record<DashboardOrganizationItem['role'], { bg: string; color: string }> = {
   Owner: { bg: '#EEEDFB', color: '#3B36C4' },
@@ -102,7 +106,9 @@ export function AllTasksPage() {
   const setSelectedOrganizationId = useOrganizationStore((s) => s.setSelectedOrganizationId);
 
   const [overview, setOverview] = useState<DashboardOverviewResponse>(EMPTY_OVERVIEW);
+  const [orgOptions, setOrgOptions] = useState<DashboardOrganizationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [section, setSection] = useState<DashboardSection>('ALL');
@@ -112,32 +118,73 @@ export function AllTasksPage() {
   const [statusFilter, setStatusFilter] = useState<BoardColumnType | 'ALL'>('ALL');
   const [assignedToMeOnly, setAssignedToMeOnly] = useState(false);
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [orgPage, setOrgPage] = useState(1);
+  const [projectPage, setProjectPage] = useState(1);
+  const [boardPage, setBoardPage] = useState(1);
+  const [taskPage, setTaskPage] = useState(1);
+
+  useEffect(() => {
+    setOrgPage(1);
+    setProjectPage(1);
+    setBoardPage(1);
+  }, [orgFilter, search, section]);
+
+  useEffect(() => {
+    setTaskPage(1);
+  }, [orgFilter, search, priorityFilter, statusFilter, assignedToMeOnly, overdueOnly, section]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    const cacheKey = `org-dashboard:${token ?? 'anon'}:${selectedOrganizationId ?? 'ALL'}`;
+    const effectiveOrgId =
+      orgFilter !== 'ALL' ? orgFilter : selectedOrganizationId ?? undefined;
+    const trimmedSearch = search.trim() || undefined;
+    const cacheKey = `org-dashboard:${token ?? 'anon'}:${effectiveOrgId ?? 'ALL'}:${taskPage}:${trimmedSearch ?? ''}:${priorityFilter}:${statusFilter}:${assignedToMeOnly}:${overdueOnly}`;
     runSummarySwr<DashboardOverviewResponse>(
       cacheKey,
       () =>
-        selectedOrganizationId
-          ? tasksApi.dashboard(token, {
-              organizationId: selectedOrganizationId,
-              workspaceType: 'ORGANIZATION',
-            })
-          : tasksApi.dashboard(token),
+        tasksApi.dashboard(token, {
+          ...(effectiveOrgId
+            ? { organizationId: effectiveOrgId, workspaceType: 'ORGANIZATION' }
+            : {}),
+          taskPage,
+          taskLimit: DASHBOARD_TASK_PAGE_SIZE,
+          search: trimmedSearch,
+          priority: priorityFilter !== 'ALL' ? priorityFilter : undefined,
+          stageFilter: statusFilter !== 'ALL' ? statusFilter : undefined,
+          assignedToMeOnly: assignedToMeOnly || undefined,
+          overdueOnly: overdueOnly || undefined,
+        }),
       {
         isCancelled: () => cancelled,
-        onData: (res) => setOverview(res),
+        onData: (res) => {
+          setOverview(res);
+          if (orgFilter === 'ALL') {
+            setOrgOptions(res.organizations);
+          }
+          setHasLoaded(true);
+        },
         onLoadingChange: (isLoading) => setLoading(isLoading),
-        onError: (err) =>
-          setError(err instanceof Error ? err.message : 'Failed to load workspace dashboard'),
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : 'Failed to load workspace dashboard');
+          setHasLoaded(true);
+        },
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [token, selectedOrganizationId]);
+  }, [
+    token,
+    selectedOrganizationId,
+    orgFilter,
+    taskPage,
+    search,
+    priorityFilter,
+    statusFilter,
+    assignedToMeOnly,
+    overdueOnly,
+  ]);
 
   const q = search.trim().toLowerCase();
 
@@ -179,6 +226,9 @@ export function AllTasksPage() {
   }, [overview.boards, orgFilter, q]);
 
   const filteredTasks = useMemo<MyTaskItem[]>(() => {
+    if (overview.tasksPagination) {
+      return overview.tasks;
+    }
     return overview.tasks.filter((task) => {
       if (orgFilter !== 'ALL' && task.organizationId !== orgFilter) return false;
       if (q) {
@@ -197,7 +247,7 @@ export function AllTasksPage() {
       if (overdueOnly && !isTaskOverdue(task, task.columnType)) return false;
       return true;
     });
-  }, [overview.tasks, orgFilter, q, priorityFilter, statusFilter, assignedToMeOnly, overdueOnly, user]);
+  }, [overview.tasks, overview.tasksPagination, orgFilter, q, priorityFilter, statusFilter, assignedToMeOnly, overdueOnly, user]);
 
   // Scope KPI metrics by organization selection (before search/task-chip filters)
   const scopedOrgs = useMemo(
@@ -233,17 +283,44 @@ export function AllTasksPage() {
     const ownedOrAdminOrgs = scopedOrgs.filter((o) => o.role === 'Owner' || o.role === 'Admin').length;
     const activeProjects = scopedProjects.filter((p) => p.status === 'Active' && !p.archivedAt).length;
     const totalColumns = scopedBoards.reduce((sum, b) => sum + b.columnCount, 0);
-    const assignedToMe = user
-      ? scopedTasks.filter((t) => t.assignees.some((a) => a.id === user.id)).length
-      : 0;
-    const overdueTasks = scopedTasks.filter((t) => isTaskOverdue(t, t.columnType)).length;
+    const assignedToMe =
+      overview.taskStats?.assignedToMe ??
+      (user ? scopedTasks.filter((t) => t.assignees.some((a) => a.id === user.id)).length : 0);
+    const overdueTasks =
+      overview.taskStats?.overdue ??
+      scopedTasks.filter((t) => isTaskOverdue(t, t.columnType)).length;
     return { ownedOrAdminOrgs, activeProjects, totalColumns, assignedToMe, overdueTasks };
-  }, [scopedOrgs, scopedProjects, scopedBoards, scopedTasks, user]);
+  }, [scopedOrgs, scopedProjects, scopedBoards, scopedTasks, overview.taskStats, user]);
 
   const showOrgs = section === 'ALL' || section === 'ORGANIZATIONS';
   const showProjects = section === 'ALL' || section === 'PROJECTS';
   const showBoards = section === 'ALL' || section === 'BOARDS';
   const showTasks = section === 'ALL' || section === 'TASKS';
+
+  const pagedOrgs = useMemo(
+    () => paginateItems(filteredOrgs, orgPage, DASHBOARD_CARD_PAGE_SIZE),
+    [filteredOrgs, orgPage],
+  );
+  const pagedProjects = useMemo(
+    () => paginateItems(filteredProjects, projectPage, DASHBOARD_CARD_PAGE_SIZE),
+    [filteredProjects, projectPage],
+  );
+  const pagedBoards = useMemo(
+    () => paginateItems(filteredBoards, boardPage, DASHBOARD_CARD_PAGE_SIZE),
+    [filteredBoards, boardPage],
+  );
+  const pagedTasks = useMemo(
+    () =>
+      overview.tasksPagination
+        ? {
+            items: filteredTasks,
+            page: overview.tasksPagination.page,
+            totalPages: overview.tasksPagination.totalPages,
+            total: overview.tasksPagination.total,
+          }
+        : paginateItems(filteredTasks, taskPage, DASHBOARD_TASK_PAGE_SIZE),
+    [filteredTasks, taskPage, overview.tasksPagination],
+  );
 
   const statCards: Array<{
     key: Exclude<DashboardSection, 'ALL'>;
@@ -284,7 +361,7 @@ export function AllTasksPage() {
     {
       key: 'TASKS',
       label: 'Tasks',
-      value: scopedTasks.length,
+      value: overview.taskStats?.total ?? scopedTasks.length,
       meta: `${summary.assignedToMe} assigned to you · ${summary.overdueTasks} overdue`,
       accent: '#B45309',
       bg: '#FEF3C7',
@@ -409,7 +486,7 @@ export function AllTasksPage() {
             }}
           >
             <option value="ALL">All organizations</option>
-            {overview.organizations.map((org) => (
+            {(orgOptions.length > 0 ? orgOptions : overview.organizations).map((org) => (
               <option key={org.id} value={org.id}>
                 {org.name}
               </option>
@@ -509,7 +586,7 @@ export function AllTasksPage() {
         </div>
       )}
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <DashboardSkeleton />
       ) : (
         <div style={{ display: 'grid', gap: 24 }}>
@@ -530,7 +607,7 @@ export function AllTasksPage() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-                  {filteredOrgs.map((org) => {
+                  {pagedOrgs.items.map((org) => {
                     const roleStyle = ORG_ROLE_STYLES[org.role];
                     return (
                       <div
@@ -580,6 +657,14 @@ export function AllTasksPage() {
                   })}
                 </div>
               )}
+              <Pagination
+                showWhenSinglePage
+                page={pagedOrgs.page}
+                totalPages={pagedOrgs.totalPages}
+                total={pagedOrgs.total}
+                pageSize={DASHBOARD_CARD_PAGE_SIZE}
+                onPageChange={setOrgPage}
+              />
             </section>
           )}
 
@@ -600,7 +685,7 @@ export function AllTasksPage() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
-                  {filteredProjects.map((project) => {
+                  {pagedProjects.items.map((project) => {
                     const pStatus = PROJECT_STATUS_STYLES[project.status];
                     const pPriority = PRIORITY_CONFIG[project.priority] ?? PRIORITY_CONFIG.Medium;
                     const dueLabel = formatShortDate(project.dueDate);
@@ -666,6 +751,14 @@ export function AllTasksPage() {
                   })}
                 </div>
               )}
+              <Pagination
+                showWhenSinglePage
+                page={pagedProjects.page}
+                totalPages={pagedProjects.totalPages}
+                total={pagedProjects.total}
+                pageSize={DASHBOARD_CARD_PAGE_SIZE}
+                onPageChange={setProjectPage}
+              />
             </section>
           )}
 
@@ -686,9 +779,17 @@ export function AllTasksPage() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
-                  {filteredBoards.map(renderBoardCard)}
+                  {pagedBoards.items.map(renderBoardCard)}
                 </div>
               )}
+              <Pagination
+                showWhenSinglePage
+                page={pagedBoards.page}
+                totalPages={pagedBoards.totalPages}
+                total={pagedBoards.total}
+                pageSize={DASHBOARD_CARD_PAGE_SIZE}
+                onPageChange={setBoardPage}
+              />
             </section>
           )}
 
@@ -697,8 +798,8 @@ export function AllTasksPage() {
             <section style={{ display: 'grid', gap: 12 }}>
               <SectionHeader
                 title="Tasks"
-                count={filteredTasks.length}
-                actionLabel={section === 'ALL' && filteredTasks.length > 0 ? 'Focus section' : section === 'TASKS' ? 'Show all sections' : undefined}
+                count={pagedTasks.total}
+                actionLabel={section === 'ALL' && pagedTasks.total > 0 ? 'Focus section' : section === 'TASKS' ? 'Show all sections' : undefined}
                 onAction={() => setSection((prev) => (prev === 'TASKS' ? 'ALL' : 'TASKS'))}
               />
 
@@ -773,7 +874,7 @@ export function AllTasksPage() {
                 </div>
               ) : (
                 <div className="list">
-                  {filteredTasks.map((task) => {
+                  {pagedTasks.items.map((task) => {
                     const pMeta = PRIORITY_CONFIG[task.priority] ?? PRIORITY_CONFIG.Medium;
                     const cMeta = COLUMN_TYPE_CONFIG[task.columnType] ?? COLUMN_TYPE_CONFIG.CUSTOM;
                     const overdue = isTaskOverdue(task, task.columnType);
@@ -874,6 +975,14 @@ export function AllTasksPage() {
                   })}
                 </div>
               )}
+              <Pagination
+                showWhenSinglePage
+                page={pagedTasks.page}
+                totalPages={pagedTasks.totalPages}
+                total={pagedTasks.total}
+                pageSize={DASHBOARD_TASK_PAGE_SIZE}
+                onPageChange={setTaskPage}
+              />
             </section>
           )}
         </div>

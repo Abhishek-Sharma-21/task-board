@@ -225,7 +225,7 @@ export function OrganizationDetailsPage() {
       </div>
       )}
 
-      <OrganizationProjectsSection organizationId={org.id} canManage={canManage} />
+      <OrganizationProjectsSection organizationId={org.id} canManage={canManage} workspaceType={org.workspaceType} />
 
       {org.workspaceType !== 'PERSONAL' && (
         <div id="org-settings">

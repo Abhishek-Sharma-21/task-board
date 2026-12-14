@@ -33,8 +33,15 @@ export class UserProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
 
   @Get('shared')
-  public async getSharedWithMeProjects(@Req() request: AuthenticatedRequest) {
-    return this.projectsService.getSharedWithMeProjects(request.user.sub);
+  public async getSharedWithMeProjects(
+    @Req() request: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.projectsService.getSharedWithMeProjects(request.user.sub, {
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
+    });
   }
 
   @Get('personal-collaborators')

@@ -28,6 +28,11 @@ interface BoardState {
   columnDeleting: boolean;
   error: string | null;
   boardsCache: Record<string, CacheEntry<BoardWithColumns[]>>;
+  hydrateBoards: (
+    projectId: string,
+    boards: BoardWithColumns[],
+    preferredBoardId?: string,
+  ) => void;
   fetchBoards: (projectId: string, preferredBoardId?: string, force?: boolean) => Promise<void>;
   fetchBoardById: (
     projectId: string,
@@ -131,6 +136,26 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       error: null,
       boardsCache: {},
     }),
+
+  hydrateBoards: (projectId, boards, preferredBoardId) => {
+    const preferred = preferredBoardId
+      ? boards.find((b) => b.id === preferredBoardId)
+      : undefined;
+    const defaultBoard = boards.find((b) => b.isDefault);
+    const currentBoard = preferred ?? (boards.length > 0 ? (defaultBoard ?? boards[0]) : null);
+    set((s) => ({
+      activeProjectId: projectId,
+      boards,
+      currentBoard,
+      loading: false,
+      revalidating: false,
+      error: null,
+      boardsCache: {
+        ...s.boardsCache,
+        [projectId]: { data: boards, fetchedAt: Date.now() },
+      },
+    }));
+  },
 
   fetchBoards: async (projectId, preferredBoardId, force = false) => {
     const isSameProject = get().activeProjectId === projectId;

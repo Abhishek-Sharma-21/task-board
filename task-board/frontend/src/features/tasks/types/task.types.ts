@@ -83,9 +83,65 @@ export interface MyTaskItem extends Task {
   columnType: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
 }
 
+export interface TaskPaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface TaskScopeFilter {
   organizationId?: string;
   workspaceType?: 'PERSONAL' | 'ORGANIZATION';
+  page?: number;
+  limit?: number;
+  search?: string;
+  priority?: TaskPriority;
+  status?: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
+  scheduled?: 'scheduled' | 'unscheduled';
+}
+
+export interface PaginatedMyTasksResponse {
+  data: MyTaskItem[];
+  pagination: TaskPaginationMeta;
+}
+
+export interface MySpaceQuery {
+  tab?: 'ALL' | 'PRIVATE' | 'ASSIGNED';
+  page?: number;
+  limit?: number;
+  projectPage?: number;
+  projectLimit?: number;
+}
+
+export interface DashboardQuery {
+  organizationId?: string;
+  workspaceType?: 'PERSONAL' | 'ORGANIZATION';
+  orgPage?: number;
+  orgLimit?: number;
+  projectPage?: number;
+  projectLimit?: number;
+  boardPage?: number;
+  boardLimit?: number;
+  taskPage?: number;
+  taskLimit?: number;
+  search?: string;
+  stageFilter?: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
+  priority?: TaskPriority;
+  assignedToMeOnly?: boolean;
+  overdueOnly?: boolean;
+}
+
+export interface DashboardTaskStats {
+  total: number;
+  completed: number;
+  overdue: number;
+  dueSoon: number;
+  assignedToMe?: number;
+  orgTotal: number;
+  orgCompleted: number;
+  personalTotal: number;
+  personalCompleted: number;
 }
 
 export interface MySpaceProjectItem {
@@ -118,8 +174,11 @@ export interface MySpaceResponse {
     workspaceType: 'PERSONAL';
   } | null;
   personalProjects: MySpaceProjectItem[];
+  personalProjectsPagination?: TaskPaginationMeta;
   personalTasks: MyTaskItem[];
   assignedOrgTasks: MyTaskItem[];
+  workQueueTasks?: MyTaskItem[];
+  workQueuePagination?: TaskPaginationMeta;
   sharedWithMeCount: number;
   stats: MySpaceStats;
 }
@@ -173,6 +232,11 @@ export interface DashboardOverviewResponse {
   projects: DashboardProjectItem[];
   boards: DashboardBoardItem[];
   tasks: MyTaskItem[];
+  organizationsPagination?: TaskPaginationMeta;
+  projectsPagination?: TaskPaginationMeta;
+  boardsPagination?: TaskPaginationMeta;
+  tasksPagination?: TaskPaginationMeta;
+  taskStats?: DashboardTaskStats;
 }
 
 export interface MoveTaskInput {

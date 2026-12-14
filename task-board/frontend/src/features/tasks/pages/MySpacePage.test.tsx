@@ -1,12 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSummaryCacheStore } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { tasksApi } from '../api/tasks.api';
 import { MySpacePage } from './MySpacePage';
 
 describe('MySpacePage', () => {
   beforeEach(() => {
+    useSummaryCacheStore.getState().reset();
     useAuthStore.setState({
       user: { id: 'u1', name: 'Rahul', email: 'rahul@example.com', platformRole: 'USER' },
       accessToken: 'tok-1',
@@ -135,5 +137,83 @@ describe('MySpacePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assigned in Orgs (1)' }));
     expect(screen.queryByText('Private Study Note')).toBeNull();
     expect(screen.getByText('Deploy ABC API')).toBeTruthy();
+  });
+
+  it('paginates Work Queue tasks with page size 10 and resets to page 1 on tab change', async () => {
+    const personalTasks = Array.from({ length: 12 }, (_, idx) => ({
+      id: `task-p-${idx + 1}`,
+      projectId: 'proj-p1',
+      boardId: 'b-p1',
+      boardColumnId: 'c1',
+      parentTaskId: null,
+      title: `Work Item ${idx + 1}`,
+      description: null,
+      priority: 'Medium' as const,
+      startDate: null,
+      dueDate: null,
+      position: idx,
+      estimateMinutes: null,
+      completedAt: null,
+      createdById: 'u1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      assignees: [],
+      labels: [],
+      dependencies: [],
+      subtasks: [],
+      organizationId: 'ws-p1',
+      organizationName: 'My Space',
+      workspaceType: 'PERSONAL' as const,
+      projectName: 'Learning TypeScript',
+      boardName: 'Main Board',
+      columnName: 'To Do',
+      columnType: 'TODO' as const,
+    }));
+
+    vi.spyOn(tasksApi, 'mySpace').mockResolvedValue({
+      personalWorkspace: {
+        id: 'ws-p1',
+        name: 'My Space',
+        description: null,
+        workspaceType: 'PERSONAL',
+      },
+      personalProjects: [],
+      personalTasks,
+      assignedOrgTasks: [],
+      sharedWithMeCount: 0,
+      stats: {
+        personalProjectsCount: 0,
+        totalPersonalTasks: 12,
+        totalAssignedOrgTasks: 0,
+        completedCount: 0,
+        pendingCount: 12,
+        overdueCount: 0,
+        dueSoonCount: 0,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <MySpacePage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Work Queue (12)')).toBeTruthy();
+    });
+
+    expect(screen.getByText('Work Item 1')).toBeTruthy();
+    expect(screen.getByText('Work Item 10')).toBeTruthy();
+    expect(screen.queryByText('Work Item 11')).toBeNull();
+    expect(screen.getByText('Showing 1–10 of 12 (Page 1 of 2)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.queryByText('Work Item 1')).toBeNull();
+    expect(screen.getByText('Work Item 11')).toBeTruthy();
+    expect(screen.getByText('Work Item 12')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Private (12)' }));
+    expect(screen.getByText('Work Item 1')).toBeTruthy();
+    expect(screen.queryByText('Work Item 11')).toBeNull();
   });
 });

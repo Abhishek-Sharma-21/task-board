@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { Pagination } from '../../../components/ui/Pagination';
 import { DashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr, useSummaryCacheStore } from '../../../lib/swr-cache';
 import { toast } from '../../../store/toast.store';
@@ -16,9 +17,10 @@ import {
   COLUMN_TYPE_CONFIG,
   PRIORITY_CONFIG,
   formatShortDate,
+  getTaskBoardPath,
   isTaskOverdue,
 } from '../components/task-ui.utils';
-import type { MyTaskItem, TaskPriority } from '../types/task.types';
+import type { MyTaskItem, TaskPaginationMeta, TaskPriority } from '../types/task.types';
 
 interface WorkspaceTasksViewPageProps {
   scope: 'organization' | 'personal';
@@ -39,11 +41,14 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   const activeOrgId = activeMembership?.organization.id;
 
   const [tasks, setTasks] = useState<MyTaskItem[]>([]);
+  const [serverMeta, setServerMeta] = useState<TaskPaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [priority, setPriority] = useState<TaskPriority | 'ALL'>('ALL');
   const [status, setStatus] = useState<BoardColumnType | 'ALL'>('ALL');
+  const [page, setPage] = useState(1);
 
   // Create personal task modal state
   const [showCreate, setShowCreate] = useState(false);
@@ -61,28 +66,62 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   const [creatingTask, setCreatingTask] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const PAGE_SIZE = 10;
+
   const loadTasks = useCallback(async () => {
     const filter =
       scope === 'personal'
-        ? { workspaceType: 'PERSONAL' as const }
+        ? {
+            workspaceType: 'PERSONAL' as const,
+            page,
+            limit: PAGE_SIZE,
+            search: search.trim() || undefined,
+            priority: priority !== 'ALL' ? priority : undefined,
+            status: status !== 'ALL' ? status : undefined,
+          }
         : activeOrgId
-          ? { organizationId: activeOrgId, workspaceType: 'ORGANIZATION' as const }
-          : { workspaceType: 'ORGANIZATION' as const };
-    return tasksApi.listMy(token, filter);
-  }, [token, scope, activeOrgId]);
+          ? {
+              organizationId: activeOrgId,
+              workspaceType: 'ORGANIZATION' as const,
+              page,
+              limit: PAGE_SIZE,
+              search: search.trim() || undefined,
+              priority: priority !== 'ALL' ? priority : undefined,
+              status: status !== 'ALL' ? status : undefined,
+            }
+          : {
+              workspaceType: 'ORGANIZATION' as const,
+              page,
+              limit: PAGE_SIZE,
+              search: search.trim() || undefined,
+              priority: priority !== 'ALL' ? priority : undefined,
+              status: status !== 'ALL' ? status : undefined,
+            };
+    return tasksApi.listMyPaged(token, filter);
+  }, [token, scope, activeOrgId, page, search, priority, status]);
 
-  const tasksCacheKey = `tasks-view:${token ?? 'anon'}:${scope}:${activeOrgId ?? 'ALL'}`;
+  const tasksCacheKey = `tasks-view:${token ?? 'anon'}:${scope}:${activeOrgId ?? 'ALL'}:${page}:${search.trim()}:${priority}:${status}`;
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    runSummarySwr<MyTaskItem[]>(tasksCacheKey, loadTasks, {
-      isCancelled: () => cancelled,
-      onData: (res) => setTasks(res),
-      onLoadingChange: (isLoading) => setLoading(isLoading),
-      onError: (err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load tasks'),
-    });
+    runSummarySwr<{ data: MyTaskItem[]; pagination: TaskPaginationMeta }>(
+      tasksCacheKey,
+      loadTasks,
+      {
+        isCancelled: () => cancelled,
+        onData: (res) => {
+          setTasks(res.data);
+          setServerMeta(res.pagination);
+          setHasLoaded(true);
+        },
+        onLoadingChange: (isLoading) => setLoading(isLoading),
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : 'Failed to load tasks');
+          setHasLoaded(true);
+        },
+      },
+    );
 
     return () => {
       cancelled = true;
@@ -226,7 +265,8 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
       setShowCreate(false);
       const refreshed = await loadTasks();
       useSummaryCacheStore.getState().setEntry(tasksCacheKey, refreshed);
-      setTasks(refreshed);
+      setTasks(refreshed.data);
+      setServerMeta(refreshed.pagination);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to create personal task';
       setCreateError(msg);
@@ -240,6 +280,7 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   const activeColumns = activeBoard?.columns ?? [];
 
   const filtered = useMemo(() => {
+    if (serverMeta) return tasks;
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
       if (priority !== 'ALL' && t.priority !== priority) return false;
@@ -251,9 +292,27 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
         t.boardName.toLowerCase().includes(q)
       );
     });
-  }, [tasks, search, priority, status]);
+  }, [tasks, serverMeta, search, priority, status]);
 
-  if (loading) {
+  const totalCount = serverMeta ? serverMeta.total : filtered.length;
+  const totalPages = serverMeta
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = serverMeta ? serverMeta.page : Math.min(page, totalPages);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, priority, status, scope, activeOrgId]);
+
+  const paginatedTasks = useMemo(
+    () =>
+      serverMeta
+        ? filtered
+        : filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, serverMeta, currentPage],
+  );
+
+  if (loading && !hasLoaded) {
     return <DashboardSkeleton />;
   }
 
@@ -345,7 +404,7 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
-          {filtered.map((task) => {
+          {paginatedTasks.map((task) => {
             const p = PRIORITY_CONFIG[task.priority];
             const c = COLUMN_TYPE_CONFIG[task.columnType];
             const overdue = isTaskOverdue(task, task.columnType);
@@ -353,11 +412,7 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
               <button
                 key={task.id}
                 type="button"
-                onClick={() =>
-                  navigate(
-                    `/organizations/${task.organizationId}/projects/${task.projectId}/board?boardId=${task.boardId}`,
-                  )
-                }
+                onClick={() => navigate(getTaskBoardPath(task))}
                 style={{
                   textAlign: 'left',
                   background: '#fff',
@@ -393,6 +448,16 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
               </button>
             );
           })}
+          <div style={{ paddingTop: 6 }}>
+            <Pagination
+              showWhenSinglePage
+              page={currentPage}
+              totalPages={totalPages}
+              total={totalCount}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+            />
+          </div>
         </div>
       )}
 

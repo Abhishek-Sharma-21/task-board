@@ -39,7 +39,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
             Private projects inside {personalWorkspace.name}. You can invite specific collaborators inside any project&apos;s Members tab.
           </div>
         </div>
-        <OrganizationProjectsSection organizationId={personalWorkspace.id} canManage />
+        <OrganizationProjectsSection organizationId={personalWorkspace.id} canManage workspaceType="PERSONAL" />
       </div>
     );
   }
@@ -96,6 +96,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
       <OrganizationProjectsSection
         organizationId={activeMembership.organization.id}
         canManage={canManage}
+        workspaceType="ORGANIZATION"
       />
     </div>
   );

@@ -603,4 +603,571 @@ describe('TasksService', () => {
       { id: 'proj-member-1', name: 'Bob', email: 'bob@example.com' },
     ]);
   });
+
+  it('loads project, boards, selected-board tasks, labels, and members in getProjectBoardWorkspace', async () => {
+    projectRepo.findOne.mockResolvedValue(project);
+    orgMemberRepo.findOne.mockResolvedValue({
+      organizationId: 'org-1',
+      userId: 'user-1',
+      role: OrganizationRole.OWNER,
+    });
+    boardRepo.find.mockResolvedValue([
+      { ...board, id: 'board-1', isDefault: true, position: 0 },
+      { ...board, id: 'board-2', name: 'Backlog', isDefault: false, position: 1 },
+    ]);
+    projectMemberRepo.find.mockResolvedValue([
+      {
+        id: 'pm-1',
+        projectId: 'proj-1',
+        userId: 'user-1',
+        role: ProjectRole.MANAGER,
+        joinedAt: new Date('2026-01-01T00:00:00Z'),
+        user: { id: 'user-1', name: 'Alice', email: 'alice@example.com' },
+      },
+    ]);
+    taskLabelRepo.find.mockResolvedValue([
+      { id: 'lbl-1', projectId: 'proj-1', name: 'API', color: '#4F46E5' },
+    ]);
+    taskRepo.find
+      .mockResolvedValueOnce([
+        {
+          id: 'task-b2',
+          projectId: 'proj-1',
+          boardId: 'board-2',
+          boardColumnId: 'col-1',
+          title: 'Backlog item',
+          priority: TaskPriority.LOW,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const ws = await service.getProjectBoardWorkspace('proj-1', 'user-1', 'board-2');
+
+    expect(ws.selectedBoardId).toBe('board-2');
+    expect(ws.boards).toHaveLength(2);
+    expect(ws.labels).toEqual([{ id: 'lbl-1', name: 'API', color: '#4F46E5' }]);
+    expect(ws.members).toHaveLength(1);
+    expect(ws.members[0].user).toEqual({
+      id: 'user-1',
+      name: 'Alice',
+      email: 'alice@example.com',
+    });
+    expect(ws.tasks.map((t) => t.id)).toEqual(['task-b2']);
+  });
+
+  it('uses SQL QueryBuilder filtering and GROUP BY counts in getDashboardOverview when QueryBuilder is available', async () => {
+    const omQb = {
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          userId: 'user-1',
+          organizationId: 'org-1',
+          role: OrganizationRole.OWNER,
+          joinedAt: new Date('2026-01-01T00:00:00Z'),
+          organization: {
+            id: 'org-1',
+            name: 'Acme Org',
+            description: null,
+            workspaceType: 'ORGANIZATION',
+          },
+        },
+      ]),
+    };
+    (orgMemberRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(omQb);
+
+    const projQb = {
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          id: 'proj-1',
+          organizationId: 'org-1',
+          name: 'Alpha',
+          description: null,
+          status: 'Active',
+          priority: 'Medium',
+          startDate: null,
+          dueDate: null,
+          archivedAt: null,
+        },
+      ]),
+    };
+    (projectRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(projQb);
+
+    boardRepo.find.mockResolvedValue([
+      {
+        id: 'board-1',
+        projectId: 'proj-1',
+        name: 'Sprint 1',
+        description: null,
+        isDefault: true,
+        position: 0,
+      },
+    ]);
+
+    const colSelectQb = {
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        { id: 'col-done', boardId: 'board-1', name: 'Done', type: BoardColumnType.DONE },
+      ]),
+    };
+    const colCountQb = {
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      groupBy: vi.fn().mockReturnThis(),
+      getRawMany: vi.fn().mockResolvedValue([{ boardId: 'board-1', columnCount: '4' }]),
+    };
+    (boardColumnRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValueOnce(colSelectQb)
+      .mockReturnValueOnce(colCountQb);
+
+    const taskCountQb = {
+      innerJoin: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      groupBy: vi.fn().mockReturnThis(),
+      getRawMany: vi
+        .fn()
+        .mockResolvedValue([{ boardId: 'board-1', taskCount: '7', doneCount: '3' }]),
+    };
+    (taskRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(taskCountQb);
+    taskRepo.find
+      .mockResolvedValueOnce([
+        {
+          id: 't-1',
+          projectId: 'proj-1',
+          boardId: 'board-1',
+          boardColumnId: 'col-done',
+          title: 'Ship',
+          priority: TaskPriority.HIGH,
+        },
+      ])
+      .mockResolvedValue([]);
+
+    const overview = await service.getDashboardOverview('user-1', {
+      organizationId: 'org-1',
+    });
+
+    expect(omQb.andWhere).toHaveBeenCalledWith(
+      'om.organizationId = :organizationId',
+      { organizationId: 'org-1' },
+    );
+    expect(overview.boards[0]).toMatchObject({
+      columnCount: 4,
+      taskCount: 7,
+      doneCount: 3,
+    });
+    expect(overview.projects[0]).toMatchObject({
+      boardCount: 1,
+      taskCount: 7,
+    });
+    expect(overview.organizations[0]).toMatchObject({
+      projectCount: 1,
+      boardCount: 1,
+      taskCount: 7,
+    });
+  });
+
+  it('auto-computes estimateMinutes from startDate and dueDate on createTask and keeps null when dueDate is omitted', async () => {
+    projectRepo.findOne.mockResolvedValue(project);
+    orgMemberRepo.findOne.mockResolvedValue({
+      organizationId: 'org-1',
+      userId: 'member-1',
+      role: OrganizationRole.MEMBER,
+    });
+    projectMemberRepo.findOne.mockResolvedValue({
+      projectId: 'proj-1',
+      userId: 'member-1',
+      role: ProjectRole.MEMBER,
+    });
+    boardRepo.findOne.mockResolvedValue(board);
+    boardColumnRepo.findOne.mockResolvedValue({
+      id: 'col-todo',
+      boardId: 'board-1',
+      type: BoardColumnType.TODO,
+    });
+    taskRepo.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'task-auto',
+        projectId: 'proj-1',
+        boardId: 'board-1',
+        boardColumnId: 'col-todo',
+        parentTaskId: null,
+        title: 'Timed task',
+        description: null,
+        priority: TaskPriority.MEDIUM,
+        startDate: new Date('2026-05-01T00:00:00.000Z'),
+        dueDate: new Date('2026-05-04T00:00:00.000Z'),
+        position: 0,
+        estimateMinutes: 4320,
+        completedAt: null,
+        createdById: 'member-1',
+      })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'task-open',
+        projectId: 'proj-1',
+        boardId: 'board-1',
+        boardColumnId: 'col-todo',
+        parentTaskId: null,
+        title: 'Open task',
+        description: null,
+        priority: TaskPriority.MEDIUM,
+        startDate: new Date('2026-05-01T00:00:00.000Z'),
+        dueDate: null,
+        position: 0,
+        estimateMinutes: null,
+        completedAt: null,
+        createdById: 'member-1',
+      });
+    taskRepo.save.mockImplementation(async (t) => ({ id: 'task-saved', ...t }));
+
+    await service.createTask('proj-1', 'board-1', 'member-1', {
+      title: 'Timed task',
+      boardColumnId: 'col-todo',
+      startDate: '2026-05-01',
+      dueDate: '2026-05-04',
+    });
+
+    expect(taskRepo.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        estimateMinutes: 4320,
+      }),
+    );
+
+    await service.createTask('proj-1', 'board-1', 'member-1', {
+      title: 'Open task',
+      boardColumnId: 'col-todo',
+      startDate: '2026-05-01',
+    });
+
+    expect(taskRepo.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        estimateMinutes: null,
+      }),
+    );
+  });
+
+  it('paginates getMyTasks in SQL when page/limit and scheduled filter are provided', async () => {
+    const omQb = {
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          userId: 'user-1',
+          organizationId: 'org-1',
+          role: OrganizationRole.OWNER,
+          joinedAt: new Date('2026-01-01T00:00:00Z'),
+          organization: {
+            id: 'org-1',
+            name: 'Acme Org',
+            description: null,
+            workspaceType: 'ORGANIZATION',
+          },
+        },
+      ]),
+    };
+    (orgMemberRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(omQb);
+
+    const projQb = {
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          id: 'proj-1',
+          organizationId: 'org-1',
+          name: 'Alpha',
+          description: null,
+          status: 'Active',
+          priority: 'Medium',
+          startDate: null,
+          dueDate: null,
+          archivedAt: null,
+        },
+      ]),
+    };
+    (projectRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(projQb);
+
+    boardRepo.find.mockResolvedValue([
+      {
+        id: 'board-1',
+        projectId: 'proj-1',
+        name: 'Sprint 1',
+        description: null,
+        isDefault: true,
+        position: 0,
+      },
+    ]);
+
+    const colSelectQb = {
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        { id: 'col-todo', boardId: 'board-1', name: 'To Do', type: BoardColumnType.TODO },
+      ]),
+    };
+    (boardColumnRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(colSelectQb);
+
+    const pagedQb = {
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      subQuery: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        getQuery: vi.fn().mockReturnValue('(SELECT 1)'),
+      }),
+      skip: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getManyAndCount: vi.fn().mockResolvedValue([
+        [
+          {
+            id: 't-11',
+            projectId: 'proj-1',
+            boardId: 'board-1',
+            boardColumnId: 'col-todo',
+            title: 'Backlog 11',
+            priority: TaskPriority.MEDIUM,
+          },
+        ],
+        12,
+      ]),
+    };
+    (taskRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(pagedQb);
+
+    const res = (await service.getMyTasks('user-1', {
+      page: 2,
+      limit: 10,
+      scheduled: 'unscheduled',
+    })) as { data: unknown[]; pagination: { total: number; page: number; limit: number; totalPages: number } };
+
+    expect(taskRepo.find).toHaveBeenCalledTimes(1);
+    expect(taskRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { parentTaskId: expect.anything() } }),
+    );
+    expect(pagedQb.skip).toHaveBeenCalledWith(10);
+    expect(pagedQb.take).toHaveBeenCalledWith(10);
+    expect(pagedQb.andWhere).toHaveBeenCalledWith(
+      '(task.startDate IS NULL AND task.dueDate IS NULL)',
+    );
+    expect(res.data).toHaveLength(1);
+    expect(res.pagination).toEqual({
+      total: 12,
+      page: 2,
+      limit: 10,
+      totalPages: 2,
+    });
+  });
+
+  it('paginates getDashboardOverview in SQL and returns SQL taskStats without loading all tasks', async () => {
+    const omQb = {
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          userId: 'user-1',
+          organizationId: 'org-1',
+          role: OrganizationRole.OWNER,
+          joinedAt: new Date('2026-01-01T00:00:00Z'),
+          organization: {
+            id: 'org-1',
+            name: 'Acme Org',
+            description: null,
+            workspaceType: 'ORGANIZATION',
+          },
+        },
+      ]),
+    };
+    (orgMemberRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(omQb);
+
+    const projQb = {
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        {
+          id: 'proj-1',
+          organizationId: 'org-1',
+          name: 'Alpha',
+          description: null,
+          status: 'Active',
+          priority: 'Medium',
+          startDate: null,
+          dueDate: null,
+          archivedAt: null,
+        },
+      ]),
+    };
+    (projectRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValue(projQb);
+
+    boardRepo.find.mockResolvedValue([
+      {
+        id: 'board-1',
+        projectId: 'proj-1',
+        name: 'Sprint 1',
+        description: null,
+        isDefault: true,
+        position: 0,
+      },
+    ]);
+
+    const colSelectQb = {
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue([
+        { id: 'col-done', boardId: 'board-1', name: 'Done', type: BoardColumnType.DONE },
+      ]),
+    };
+    const colCountQb = {
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      groupBy: vi.fn().mockReturnThis(),
+      getRawMany: vi.fn().mockResolvedValue([{ boardId: 'board-1', columnCount: '4' }]),
+    };
+    (boardColumnRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValueOnce(colSelectQb)
+      .mockReturnValueOnce(colCountQb);
+
+    const boardCountQb = {
+      innerJoin: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      groupBy: vi.fn().mockReturnThis(),
+      getRawMany: vi
+        .fn()
+        .mockResolvedValue([{ boardId: 'board-1', taskCount: '25', doneCount: '10' }]),
+    };
+    const pagedTasksQb = {
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      subQuery: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        getQuery: vi.fn().mockReturnValue('(SELECT 1)'),
+      }),
+      skip: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getManyAndCount: vi.fn().mockResolvedValue([
+        [
+          {
+            id: 't-1',
+            projectId: 'proj-1',
+            boardId: 'board-1',
+            boardColumnId: 'col-done',
+            title: 'Page 1 Task',
+            priority: TaskPriority.HIGH,
+          },
+        ],
+        25,
+      ]),
+    };
+    const statsQb = {
+      innerJoin: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      subQuery: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        getQuery: vi.fn().mockReturnValue('(SELECT 1)'),
+      }),
+      getRawOne: vi.fn().mockResolvedValue({
+        total: '25',
+        completed: '10',
+        overdue: '2',
+        dueSoon: '3',
+        assignedToMe: '4',
+        orgTotal: '25',
+        orgCompleted: '10',
+        personalTotal: '0',
+        personalCompleted: '0',
+      }),
+    };
+    (taskRepo as Record<string, unknown>).createQueryBuilder = vi
+      .fn()
+      .mockReturnValueOnce(boardCountQb)
+      .mockReturnValueOnce(pagedTasksQb)
+      .mockReturnValueOnce(statsQb);
+
+    const res = (await service.getDashboardOverview('user-1', {
+      orgPage: 1,
+      orgLimit: 5,
+      taskPage: 1,
+      taskLimit: 10,
+    })) as Record<string, unknown>;
+
+    expect(taskRepo.find).toHaveBeenCalledTimes(1);
+    expect(taskRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { parentTaskId: expect.anything() } }),
+    );
+    expect(res.tasksPagination).toEqual({
+      total: 25,
+      page: 1,
+      limit: 10,
+      totalPages: 3,
+    });
+    expect(res.taskStats).toEqual({
+      total: 25,
+      completed: 10,
+      overdue: 2,
+      dueSoon: 3,
+      assignedToMe: 4,
+      orgTotal: 25,
+      orgCompleted: 10,
+      personalTotal: 0,
+      personalCompleted: 0,
+    });
+  });
 });

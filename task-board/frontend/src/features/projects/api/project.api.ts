@@ -13,6 +13,7 @@ import type {
   ProjectMemberQuery,
   ProjectMembersListResponse,
   PersonalCollaboratorsResponse,
+  ProjectBoardWorkspaceResponse,
   UpdateProjectMemberRoleInput,
 } from '../types/project.types';
 
@@ -32,6 +33,7 @@ function buildMemberQuery(query?: ProjectMemberQuery): string {
   if (!query) return '';
   const params = new URLSearchParams();
   if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.role) params.set('role', query.role);
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   const qs = params.toString();
@@ -43,8 +45,15 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
 }
 
 export const projectApi = {
-  listShared(token?: string | null) {
-    return apiClient.get<SharedProjectsResponse>('/projects/shared', authHeaders(token));
+  listShared(token?: string | null, query?: { page?: number; limit?: number }) {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set('page', String(query.page));
+    if (query?.limit !== undefined) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return apiClient.get<SharedProjectsResponse>(
+      `/projects/shared${qs ? `?${qs}` : ''}`,
+      authHeaders(token),
+    );
   },
 
   listPersonalCollaborators(token?: string | null, search?: string) {
@@ -67,6 +76,14 @@ export const projectApi = {
   getById(organizationId: string, projectId: string, token?: string | null) {
     return apiClient.get<Project>(
       `/organizations/${organizationId}/projects/${projectId}`,
+      authHeaders(token),
+    );
+  },
+
+  getWorkspace(projectId: string, boardId?: string, token?: string | null) {
+    const qs = boardId ? `?boardId=${encodeURIComponent(boardId)}` : '';
+    return apiClient.get<ProjectBoardWorkspaceResponse>(
+      `/projects/${projectId}/workspace${qs}`,
       authHeaders(token),
     );
   },

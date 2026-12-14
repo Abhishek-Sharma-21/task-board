@@ -3,7 +3,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useBoardStore } from '../../boards/store/boards.store';
+import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { useTaskStore } from '../../tasks/store/tasks.store';
+import { projectApi, projectMembersApi } from '../api/project.api';
 import { ProjectDetailsPage } from './ProjectDetailsPage';
 
 vi.mock('../api/project.api', () => ({
@@ -176,5 +178,162 @@ describe('ProjectDetailsPage (many boards)', () => {
     await waitFor(() => {
       expect(fetchBoardsSpy).toHaveBeenCalledWith('proj-1', 'board-12');
     });
+  });
+
+  it('loads personal project route without infinite API loop and routes My Tasks / Full view under /personal/projects', async () => {
+    const fetchWorkspacesSpy = vi.fn(async () => {
+      useOrganizationStore.setState({
+        personalWorkspace: {
+          id: 'ws-p1',
+          name: 'My Space',
+          description: null,
+          workspaceType: 'PERSONAL',
+          ownerId: 'user-1',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        workspacesFetchedAt: Date.now(),
+        loading: false,
+      });
+    });
+
+    useOrganizationStore.setState({
+      personalWorkspace: null,
+      workspacesFetchedAt: null,
+      loading: false,
+      error: null,
+      fetchWorkspaces: fetchWorkspacesSpy,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/personal/projects/proj-1']}>
+        <Routes>
+          <Route path="/personal/projects/:projectId" element={<ProjectDetailsPage />} />
+          <Route
+            path="/personal/projects/:projectId/tasks"
+            element={<div>Personal Project My Tasks</div>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Poultz' })).toBeTruthy();
+    });
+
+    // Must not loop repeatedly after loading completes
+    await waitFor(() => {
+      expect(fetchWorkspacesSpy).toHaveBeenCalledTimes(1);
+      expect(projectApi.getById).toHaveBeenCalledTimes(1);
+    });
+    expect(projectApi.getById).toHaveBeenCalledWith('ws-p1', 'proj-1', 'test-token');
+
+    fireEvent.click(screen.getByRole('button', { name: 'My Tasks' }));
+    expect(screen.getByText('Personal Project My Tasks')).toBeTruthy();
+  });
+
+  it('hydrates project, boards, tasks, labels, and members in one combined getWorkspace call without redundant fetches', async () => {
+    const fetchBoardsSpy = vi.fn().mockResolvedValue(undefined);
+    const fetchTasksSpy = vi.fn().mockResolvedValue(undefined);
+    const fetchLabelsSpy = vi.fn().mockResolvedValue(undefined);
+    useBoardStore.setState({
+      activeProjectId: null,
+      boards: [],
+      currentBoard: null,
+      fetchBoards: fetchBoardsSpy,
+    });
+    useTaskStore.setState({
+      activeBoardId: null,
+      tasks: [],
+      labels: [],
+      fetchTasks: fetchTasksSpy,
+      fetchLabels: fetchLabelsSpy,
+    });
+
+    const board1 = makeBoards(1)[0];
+    const getWorkspaceMock = vi.fn().mockResolvedValue({
+      project: {
+        id: 'proj-1',
+        organizationId: 'org-1',
+        name: 'Combined Project',
+        description: 'Loaded once',
+        coverImageUrl: null,
+        status: 'Active',
+        priority: 'Medium',
+        startDate: null,
+        dueDate: null,
+        createdById: 'user-1',
+        archivedAt: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        workspaceType: 'ORGANIZATION',
+      },
+      organization: {
+        id: 'org-1',
+        name: 'zonixsoft',
+        description: null,
+        workspaceType: 'ORGANIZATION',
+        ownerId: 'user-1',
+        role: 'Owner',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      boards: [board1],
+      selectedBoardId: 'board-1',
+      tasks: [
+        {
+          id: 'task-once',
+          projectId: 'proj-1',
+          boardId: 'board-1',
+          boardColumnId: 'col-1-1',
+          parentTaskId: null,
+          title: 'Bootstrapped task',
+          description: null,
+          priority: 'High',
+          startDate: null,
+          dueDate: null,
+          position: 0,
+          estimateMinutes: null,
+          completedAt: null,
+          createdById: 'user-1',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          assignees: [],
+          labels: [],
+          dependencies: [],
+          subtasks: [],
+        },
+      ],
+      labels: [],
+      members: [],
+    });
+
+    (projectApi as Record<string, unknown>).getWorkspace = getWorkspaceMock;
+    try {
+      render(
+        <MemoryRouter initialEntries={['/organizations/org-1/projects/proj-1']}>
+          <Routes>
+            <Route
+              path="/organizations/:organizationId/projects/:projectId"
+              element={<ProjectDetailsPage />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Combined Project' })).toBeTruthy();
+      });
+
+      expect(screen.getByText('Bootstrapped task')).toBeTruthy();
+      expect(getWorkspaceMock).toHaveBeenCalledWith('proj-1', undefined, 'test-token');
+      expect(projectApi.getById).not.toHaveBeenCalled();
+      expect(fetchBoardsSpy).not.toHaveBeenCalled();
+      expect(fetchTasksSpy).not.toHaveBeenCalled();
+      expect(fetchLabelsSpy).not.toHaveBeenCalled();
+      expect(projectMembersApi.list).not.toHaveBeenCalled();
+    } finally {
+      delete (projectApi as Record<string, unknown>).getWorkspace;
+    }
   });
 });

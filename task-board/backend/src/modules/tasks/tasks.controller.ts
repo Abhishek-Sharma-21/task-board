@@ -14,6 +14,8 @@ import {
 
 import type { Request } from 'express';
 
+import { TaskPriority } from './entities/task.entity.js';
+import { BoardColumnType } from '../boards/entities/board-column.entity.js';
 import { TasksService } from './tasks.service.js';
 import { WorkspaceType } from '../organizations/entities/organization.entity.js';
 import { JwtGuard } from '../auth/guards/jwt.guard.js';
@@ -42,10 +44,22 @@ export class UserTasksController {
     @Req() request: AuthenticatedRequest,
     @Query('organizationId') organizationId?: string,
     @Query('workspaceType') workspaceType?: WorkspaceType,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('priority') priority?: TaskPriority,
+    @Query('status') status?: BoardColumnType,
+    @Query('scheduled') scheduled?: 'scheduled' | 'unscheduled',
   ) {
     return this.tasksService.getMyTasks(request.user.sub, {
       organizationId,
       workspaceType,
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
+      search,
+      priority,
+      status,
+      scheduled,
     });
   }
 
@@ -54,16 +68,76 @@ export class UserTasksController {
     @Req() request: AuthenticatedRequest,
     @Query('organizationId') organizationId?: string,
     @Query('workspaceType') workspaceType?: WorkspaceType,
+    @Query('orgPage') orgPage?: string,
+    @Query('orgLimit') orgLimit?: string,
+    @Query('projectPage') projectPage?: string,
+    @Query('projectLimit') projectLimit?: string,
+    @Query('boardPage') boardPage?: string,
+    @Query('boardLimit') boardLimit?: string,
+    @Query('taskPage') taskPage?: string,
+    @Query('taskLimit') taskLimit?: string,
+    @Query('search') search?: string,
+    @Query('stageFilter') stageFilter?: BoardColumnType,
+    @Query('priority') priority?: TaskPriority,
+    @Query('assignedToMeOnly') assignedToMeOnly?: string,
+    @Query('overdueOnly') overdueOnly?: string,
   ) {
     return this.tasksService.getDashboardOverview(request.user.sub, {
       organizationId,
       workspaceType,
+      orgPage: orgPage !== undefined ? Number(orgPage) : undefined,
+      orgLimit: orgLimit !== undefined ? Number(orgLimit) : undefined,
+      projectPage: projectPage !== undefined ? Number(projectPage) : undefined,
+      projectLimit: projectLimit !== undefined ? Number(projectLimit) : undefined,
+      boardPage: boardPage !== undefined ? Number(boardPage) : undefined,
+      boardLimit: boardLimit !== undefined ? Number(boardLimit) : undefined,
+      taskPage: taskPage !== undefined ? Number(taskPage) : undefined,
+      taskLimit: taskLimit !== undefined ? Number(taskLimit) : undefined,
+      search,
+      stageFilter,
+      priority,
+      assignedToMeOnly: assignedToMeOnly === 'true',
+      overdueOnly: overdueOnly === 'true',
     });
   }
 
   @Get('my-space')
-  async getMySpace(@Req() request: AuthenticatedRequest) {
-    return this.tasksService.getMySpace(request.user.sub);
+  async getMySpace(
+    @Req() request: AuthenticatedRequest,
+    @Query('tab') tab?: 'ALL' | 'PRIVATE' | 'ASSIGNED',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('projectPage') projectPage?: string,
+    @Query('projectLimit') projectLimit?: string,
+  ) {
+    return this.tasksService.getMySpace(request.user.sub, {
+      tab,
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
+      projectPage: projectPage !== undefined ? Number(projectPage) : undefined,
+      projectLimit: projectLimit !== undefined ? Number(projectLimit) : undefined,
+    });
+  }
+}
+
+@Controller('projects/:projectId')
+@UseGuards(JwtGuard)
+export class ProjectBoardWorkspaceController {
+  constructor(private readonly tasksService: TasksService) {}
+
+  @Get('workspace')
+  async getProjectBoardWorkspace(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Req() request: AuthenticatedRequest,
+    @Query('boardId') boardId?: string,
+  ) {
+    const safeBoardId =
+      boardId && /^[0-9a-f-]{36}$/i.test(boardId) ? boardId : undefined;
+    return this.tasksService.getProjectBoardWorkspace(
+      projectId,
+      request.user.sub,
+      safeBoardId,
+    );
   }
 }
 

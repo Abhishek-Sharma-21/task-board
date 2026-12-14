@@ -118,12 +118,12 @@ describe('useNotificationsStore', () => {
     const listSpy = vi.spyOn(notificationsApi, 'list').mockResolvedValue({
       data: [makeNotification(), makeNotification({ id: 'n2', isRead: true, title: 'Read item' })],
       unreadCount: 1,
-      pagination: { total: 2, page: 1, limit: 25, totalPages: 1 },
+      pagination: { total: 2, page: 1, limit: 10, totalPages: 1 },
     });
     const markReadSpy = vi.spyOn(notificationsApi, 'markRead').mockResolvedValue({ unreadCount: 0 });
 
     await useNotificationsStore.getState().fetchNotifications();
-    expect(listSpy).toHaveBeenCalledWith('tok-1');
+    expect(listSpy).toHaveBeenCalledWith('tok-1', 1, 10);
     expect(useNotificationsStore.getState().items).toHaveLength(2);
     expect(useNotificationsStore.getState().unreadCount).toBe(1);
 

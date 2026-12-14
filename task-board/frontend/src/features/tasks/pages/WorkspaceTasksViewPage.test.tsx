@@ -33,39 +33,45 @@ describe('WorkspaceTasksViewPage', () => {
 
   it('shows Create personal task button only in personal scope and creates a task inside an existing personal project', async () => {
     const listMySpy = vi
-      .spyOn(tasksApi, 'listMy')
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: 'task-new',
-          projectId: 'proj-p1',
-          boardId: 'board-p1',
-          boardColumnId: 'col-todo',
-          parentTaskId: null,
-          title: 'Write weekly review',
-          description: null,
-          priority: 'High',
-          startDate: null,
-          dueDate: null,
-          position: 0,
-          estimateMinutes: null,
-          completedAt: null,
-          createdById: 'u1',
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-          assignees: [],
-          labels: [],
-          dependencies: [],
-          subtasks: [],
-          organizationId: 'ws-p1',
-          organizationName: 'My Space',
-          workspaceType: 'PERSONAL',
-          projectName: 'Private Goals',
-          boardName: 'Main Board',
-          columnName: 'To Do',
-          columnType: 'TODO',
-        },
-      ]);
+      .spyOn(tasksApi, 'listMyPaged')
+      .mockResolvedValueOnce({
+        data: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'task-new',
+            projectId: 'proj-p1',
+            boardId: 'board-p1',
+            boardColumnId: 'col-todo',
+            parentTaskId: null,
+            title: 'Write weekly review',
+            description: null,
+            priority: 'High',
+            startDate: null,
+            dueDate: null,
+            position: 0,
+            estimateMinutes: null,
+            completedAt: null,
+            createdById: 'u1',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            assignees: [],
+            labels: [],
+            dependencies: [],
+            subtasks: [],
+            organizationId: 'ws-p1',
+            organizationName: 'My Space',
+            workspaceType: 'PERSONAL',
+            projectName: 'Private Goals',
+            boardName: 'Main Board',
+            columnName: 'To Do',
+            columnType: 'TODO',
+          },
+        ],
+        pagination: { total: 1, page: 1, limit: 10, totalPages: 1 },
+      });
 
     vi.spyOn(projectApi, 'list').mockResolvedValue({
       data: [
@@ -159,7 +165,10 @@ describe('WorkspaceTasksViewPage', () => {
   });
 
   it('does not render Create personal task button in organization scope', async () => {
-    vi.spyOn(tasksApi, 'listMy').mockResolvedValue([]);
+    vi.spyOn(tasksApi, 'listMyPaged').mockResolvedValue({
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, totalPages: 1 },
+    });
 
     render(
       <MemoryRouter>

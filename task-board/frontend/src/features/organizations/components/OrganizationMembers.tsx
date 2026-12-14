@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { MembersListSkeleton } from '../../../components/ui/Skeleton';
+import { Pagination, paginateItems } from '../../../components/ui/Pagination';
 import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { organizationMemberApi } from '../api/organization-member.api';
@@ -18,7 +19,16 @@ interface OrganizationMembersProps {
 export function OrganizationMembers({ organizationId, canManage, isOwner, currentUserId, onLeft }: OrganizationMembersProps) {
   const token = useAuthStore((s) => s.accessToken);
   const [members, setMembers] = useState<OrganizationMemberRecord[]>([]);
+  const [transferCandidates, setTransferCandidates] = useState<OrganizationMemberRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState({
+    total: 0,
+    page: 1,
+    limit: 10,
+    totalPages: 1,
+  });
   const [invitations, setInvitations] = useState<SentOrganizationInvitation[]>([]);
+  const [invitationsPage, setInvitationsPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,17 +41,41 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
   const [transferring, setTransferring] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  async function load() {
+  async function load(targetPage = page) {
     setLoading(true);
     setError(null);
     try {
       const [membersRes, invitationsRes] = await Promise.all([
-        organizationMemberApi.list(organizationId, { limit: 100, sortOrder: 'ASC' }, token),
+        organizationMemberApi.list(organizationId, { page: targetPage, limit: 10, sortOrder: 'ASC' }, token),
         canManage
           ? organizationApi.getSentInvitations(organizationId, token)
           : Promise.resolve({ total: 0, invitations: [] as SentOrganizationInvitation[] }),
       ]);
       setMembers(membersRes.data);
+      const nextMeta = membersRes.meta ?? {
+        total: membersRes.data.length,
+        page: targetPage,
+        limit: 10,
+        totalPages: 1,
+      };
+      setMeta({
+        total: nextMeta.total,
+        page: nextMeta.page,
+        limit: nextMeta.limit,
+        totalPages: Math.max(1, nextMeta.totalPages),
+      });
+      if (isOwner) {
+        if (nextMeta.totalPages > 1) {
+          const allRes = await organizationMemberApi.list(
+            organizationId,
+            { page: 1, limit: 100, sortOrder: 'ASC' },
+            token,
+          );
+          setTransferCandidates(allRes.data);
+        } else {
+          setTransferCandidates(membersRes.data);
+        }
+      }
       setInvitations(invitationsRes.invitations);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load members');
@@ -51,9 +85,10 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
   }
 
   useEffect(() => {
-    void load();
+    setPage(1);
+    void load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organizationId, canManage, token]);
+  }, [organizationId, canManage, isOwner, token]);
 
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -255,14 +290,27 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
         )}
       </div>
 
-      {isOwner && members.some((m) => m.role !== 'Owner') && (
+      <Pagination
+        showWhenSinglePage
+        page={meta.page}
+        totalPages={meta.totalPages}
+        total={meta.total}
+        pageSize={10}
+        disabled={loading}
+        onPageChange={(nextPage) => {
+          setPage(nextPage);
+          void load(nextPage);
+        }}
+      />
+
+      {isOwner && transferCandidates.some((m) => m.role !== 'Owner') && (
         <form onSubmit={handleTransferOwnership} style={{ display: 'grid', gap: 8, padding: 14, border: '1px solid #FDE68A', background: '#FFFBEB', borderRadius: 12 }}>
           <div style={{ fontWeight: 600, color: '#92400E' }}>Transfer ownership</div>
           <div style={{ fontSize: 13, color: '#92400E' }}>Owner cannot leave directly. Transfer ownership first, then leave as Admin if needed.</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <select value={transferMemberId} onChange={(e) => setTransferMemberId(e.target.value)} style={{ flex: '1 1 240px', border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}>
               <option value="">Select member</option>
-              {members.filter((m) => m.role !== 'Owner').map((m) => (
+              {transferCandidates.filter((m) => m.role !== 'Owner').map((m) => (
                 <option key={m.id} value={m.id}>{m.name || m.email} ({m.role})</option>
               ))}
             </select>
@@ -273,27 +321,42 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
         </form>
       )}
 
-      {canManage && (
-        <div style={{ display: 'grid', gap: 8 }}>
-          <h3 style={{ margin: '8px 0 0', fontSize: 16, color: '#1B1D2A' }}>Sent invitations</h3>
-          {invitations.length === 0 ? (
-            <div style={{ color: '#6A6E85', fontSize: 14 }}>No invitations.</div>
-          ) : (
-            invitations.map((inv) => (
-              <div key={inv.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #E7E5E0', borderRadius: 10, background: '#fff', flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 14, color: '#1B1D2A' }}>
-                  {inv.email} <span style={{ color: '#6A6E85' }}>· {inv.status}</span>
-                </div>
-                {inv.status === 'Pending' && (
-                  <button type="button" className="btn-ghost" disabled={busyInvitationId === inv.id} onClick={() => void handleCancelInvitation(inv.id)} style={{ minHeight: 34, padding: '0 12px' }}>
-                    Cancel
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      {canManage && (() => {
+        const sentPageSize = 5;
+        const sentPaged = paginateItems(invitations, invitationsPage, sentPageSize);
+        return (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <h3 style={{ margin: '8px 0 0', fontSize: 16, color: '#1B1D2A' }}>Sent invitations</h3>
+            {invitations.length === 0 ? (
+              <div style={{ color: '#6A6E85', fontSize: 14 }}>No invitations.</div>
+            ) : (
+              <>
+                {sentPaged.items.map((inv) => (
+                  <div key={inv.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #E7E5E0', borderRadius: 10, background: '#fff', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 14, color: '#1B1D2A' }}>
+                      {inv.email} <span style={{ color: '#6A6E85' }}>· {inv.status}</span>
+                    </div>
+                    {inv.status === 'Pending' && (
+                      <button type="button" className="btn-ghost" disabled={busyInvitationId === inv.id} onClick={() => void handleCancelInvitation(inv.id)} style={{ minHeight: 34, padding: '0 12px' }}>
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <Pagination
+                  compact
+                  showWhenSinglePage
+                  page={sentPaged.page}
+                  totalPages={sentPaged.totalPages}
+                  total={sentPaged.total}
+                  pageSize={sentPageSize}
+                  onPageChange={setInvitationsPage}
+                />
+              </>
+            )}
+          </div>
+        );
+      })()}
     </section>
   );
 }

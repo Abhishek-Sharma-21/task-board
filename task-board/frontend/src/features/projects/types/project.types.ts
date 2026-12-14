@@ -1,6 +1,10 @@
 export type ProjectStatus = 'Planning' | 'Active' | 'On Hold' | 'Completed' | 'Cancelled';
 export type ProjectPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
 
+import type { WorkspaceType, OrganizationDetails } from '../../organizations/types/organization.types';
+import type { BoardWithColumns } from '../../boards/types/board.types';
+import type { Task, TaskLabel } from '../../tasks/types/task.types';
+
 export interface Project {
   id: string;
   organizationId: string;
@@ -15,6 +19,7 @@ export interface Project {
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  workspaceType?: WorkspaceType;
 }
 
 export interface ProjectPagination {
@@ -48,6 +53,7 @@ export interface SharedProjectItem {
 
 export interface SharedProjectsResponse {
   data: SharedProjectItem[];
+  pagination?: ProjectPagination;
 }
 
 export interface ProjectQuery {
@@ -115,6 +121,7 @@ export interface ProjectMembersListResponse {
 
 export interface ProjectMemberQuery {
   search?: string;
+  role?: ProjectMemberRole;
   page?: number;
   limit?: number;
 }
@@ -140,4 +147,14 @@ export interface UpdateProjectMemberRoleInput {
 
 export interface DeleteProjectMemberResponse {
   message: string;
+}
+
+export interface ProjectBoardWorkspaceResponse {
+  project: Project;
+  organization: OrganizationDetails | null;
+  boards: BoardWithColumns[];
+  selectedBoardId: string | null;
+  tasks: Task[];
+  labels: TaskLabel[];
+  members: ProjectMember[];
 }

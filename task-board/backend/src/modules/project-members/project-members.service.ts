@@ -337,6 +337,12 @@ export class ProjectMembersService {
       );
     }
 
+    if (query.role) {
+      queryBuilder.andWhere('projectMember.role = :role', {
+        role: query.role,
+      });
+    }
+
     queryBuilder
       .orderBy('projectMember.joinedAt', 'DESC')
       .skip((page - 1) * limit)

@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { Calendar, type CalendarEvent, type EventClickInfo } from 'react-big-schedule';
 import rbsStyles from 'react-big-schedule/dist/css/style.css?raw';
+import { Pagination } from '../../../components/ui/Pagination';
 import { CalendarSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { tasksApi } from '../api/tasks.api';
-import { COLUMN_TYPE_CONFIG, PRIORITY_CONFIG } from '../components/task-ui.utils';
-import type { MyTaskItem } from '../types/task.types';
+import { COLUMN_TYPE_CONFIG, PRIORITY_CONFIG, getTaskBoardPath } from '../components/task-ui.utils';
+import type { MyTaskItem, TaskPaginationMeta } from '../types/task.types';
 
 interface WorkspaceCalendarPageProps {
   scope: 'organization' | 'personal';
@@ -35,6 +36,8 @@ function getEventColor(task: MyTaskItem): string {
   }
 }
 
+const UNSCHEDULED_PAGE_SIZE = 10;
+
 export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
   const navigate = useNavigate();
   const token = useAuthStore((s) => s.accessToken);
@@ -43,9 +46,22 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
     memberships.find((m) => m.organization.id === selectedOrganizationId) ?? memberships[0] ?? null;
   const activeOrgId = activeMembership?.organization.id;
 
-  const [tasks, setTasks] = useState<MyTaskItem[]>([]);
+  const [scheduledTasks, setScheduledTasks] = useState<MyTaskItem[]>([]);
+  const [unscheduledTasks, setUnscheduledTasks] = useState<MyTaskItem[]>([]);
+  const [unscheduledMeta, setUnscheduledMeta] = useState<TaskPaginationMeta>({
+    total: 0,
+    page: 1,
+    limit: UNSCHEDULED_PAGE_SIZE,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
+  const [unscheduledLoading, setUnscheduledLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unscheduledPage, setUnscheduledPage] = useState(1);
+
+  useEffect(() => {
+    setUnscheduledPage(1);
+  }, [scope, activeOrgId]);
 
   useEffect(() => {
     const styleId = 'react-big-schedule-css';
@@ -62,18 +78,22 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
     setError(null);
     const filter =
       scope === 'personal'
-        ? { workspaceType: 'PERSONAL' as const }
+        ? { workspaceType: 'PERSONAL' as const, scheduled: 'scheduled' as const }
         : activeOrgId
-          ? { organizationId: activeOrgId, workspaceType: 'ORGANIZATION' as const }
-          : { workspaceType: 'ORGANIZATION' as const };
-    const cacheKey = `calendar:${token ?? 'anon'}:${scope}:${activeOrgId ?? 'ALL'}`;
+          ? {
+              organizationId: activeOrgId,
+              workspaceType: 'ORGANIZATION' as const,
+              scheduled: 'scheduled' as const,
+            }
+          : { workspaceType: 'ORGANIZATION' as const, scheduled: 'scheduled' as const };
+    const cacheKey = `calendar-sched:${token ?? 'anon'}:${scope}:${activeOrgId ?? 'ALL'}`;
 
     runSummarySwr<MyTaskItem[]>(
       cacheKey,
       () => tasksApi.listMy(token, filter),
       {
         isCancelled: () => cancelled,
-        onData: (res) => setTasks(res),
+        onData: (res) => setScheduledTasks(res),
         onLoadingChange: (isLoading) => setLoading(isLoading),
         onError: (err) =>
           setError(err instanceof Error ? err.message : 'Failed to load calendar tasks'),
@@ -85,11 +105,58 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
     };
   }, [token, scope, activeOrgId]);
 
-  const { events, unscheduled } = useMemo(() => {
+  useEffect(() => {
+    let cancelled = false;
+    const filter =
+      scope === 'personal'
+        ? {
+            workspaceType: 'PERSONAL' as const,
+            scheduled: 'unscheduled' as const,
+            page: unscheduledPage,
+            limit: UNSCHEDULED_PAGE_SIZE,
+          }
+        : activeOrgId
+          ? {
+              organizationId: activeOrgId,
+              workspaceType: 'ORGANIZATION' as const,
+              scheduled: 'unscheduled' as const,
+              page: unscheduledPage,
+              limit: UNSCHEDULED_PAGE_SIZE,
+            }
+          : {
+              workspaceType: 'ORGANIZATION' as const,
+              scheduled: 'unscheduled' as const,
+              page: unscheduledPage,
+              limit: UNSCHEDULED_PAGE_SIZE,
+            };
+    const cacheKey = `calendar-unsched:${token ?? 'anon'}:${scope}:${activeOrgId ?? 'ALL'}:${unscheduledPage}`;
+
+    runSummarySwr<{ data: MyTaskItem[]; pagination: TaskPaginationMeta }>(
+      cacheKey,
+      () => tasksApi.listMyPaged(token, filter),
+      {
+        isCancelled: () => cancelled,
+        onData: (res) => {
+          setUnscheduledTasks(res.data);
+          setUnscheduledMeta(res.pagination);
+        },
+        onLoadingChange: (isLoading) => setUnscheduledLoading(isLoading),
+        onError: () => {
+          // Non-fatal fallback; calendar grid still renders
+        },
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, scope, activeOrgId, unscheduledPage]);
+
+  const { events, fallbackUnscheduled } = useMemo(() => {
     const scheduledEvents: CalendarEvent[] = [];
     const noDateList: MyTaskItem[] = [];
 
-    for (const t of tasks) {
+    for (const t of scheduledTasks) {
       const startRaw = t.startDate ?? t.dueDate;
       const endRaw = t.dueDate ?? t.startDate;
       if (!startRaw || !endRaw) {
@@ -108,16 +175,30 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
       });
     }
 
-    return { events: scheduledEvents, unscheduled: noDateList };
-  }, [tasks]);
+    return { events: scheduledEvents, fallbackUnscheduled: noDateList };
+  }, [scheduledTasks]);
 
   function handleEventClick(info: EventClickInfo) {
     const task = info.event.extendedProps?.task as MyTaskItem | undefined;
     if (!task) return;
-    navigate(
-      `/organizations/${task.organizationId}/projects/${task.projectId}/board?boardId=${task.boardId}`,
-    );
+    navigate(getTaskBoardPath(task));
   }
+
+  const usingFallbackUnscheduled =
+    unscheduledMeta.total === 0 && unscheduledTasks.length === 0 && fallbackUnscheduled.length > 0;
+  const totalUnscheduledCount = usingFallbackUnscheduled
+    ? fallbackUnscheduled.length
+    : unscheduledMeta.total;
+  const totalUnscheduledPages = usingFallbackUnscheduled
+    ? Math.max(1, Math.ceil(fallbackUnscheduled.length / UNSCHEDULED_PAGE_SIZE))
+    : unscheduledMeta.totalPages;
+  const currentUnscheduledPage = Math.min(unscheduledPage, totalUnscheduledPages);
+  const paginatedUnscheduled = usingFallbackUnscheduled
+    ? fallbackUnscheduled.slice(
+        (currentUnscheduledPage - 1) * UNSCHEDULED_PAGE_SIZE,
+        currentUnscheduledPage * UNSCHEDULED_PAGE_SIZE,
+      )
+    : unscheduledTasks;
 
   if (loading) {
     return <CalendarSkeleton />;
@@ -140,7 +221,7 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
           <span className="pill">{events.length} scheduled</span>
-          <span className="pill">{unscheduled.length} unscheduled</span>
+          <span className="pill">{totalUnscheduledCount} unscheduled</span>
         </div>
       </div>
 
@@ -171,7 +252,7 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
         />
       </div>
 
-      {unscheduled.length > 0 && (
+      {totalUnscheduledCount > 0 && (
         <section
           style={{
             background: '#fff',
@@ -184,21 +265,17 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Unscheduled Tasks</h2>
-            <span className="pill">{unscheduled.length}</span>
+            <span className="pill">{totalUnscheduledCount}</span>
           </div>
           <div style={{ display: 'grid', gap: 8 }}>
-            {unscheduled.map((t) => {
+            {paginatedUnscheduled.map((t) => {
               const p = PRIORITY_CONFIG[t.priority];
               const c = COLUMN_TYPE_CONFIG[t.columnType];
               return (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      `/organizations/${t.organizationId}/projects/${t.projectId}/board?boardId=${t.boardId}`,
-                    )
-                  }
+                  onClick={() => navigate(getTaskBoardPath(t))}
                   style={{
                     textAlign: 'left',
                     padding: '10px 12px',
@@ -228,6 +305,17 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
                 </button>
               );
             })}
+            <div style={{ paddingTop: 6 }}>
+              <Pagination
+                page={currentUnscheduledPage}
+                totalPages={totalUnscheduledPages}
+                total={totalUnscheduledCount}
+                pageSize={UNSCHEDULED_PAGE_SIZE}
+                disabled={unscheduledLoading}
+                showWhenSinglePage
+                onPageChange={setUnscheduledPage}
+              />
+            </div>
           </div>
         </section>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui/Modal';
+import { Pagination } from '../../../components/ui/Pagination';
 import { MembersListSkeleton } from '../../../components/ui/Skeleton';
 import { useProjectStore } from '../store/project.store';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -63,6 +64,7 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
       ));
 
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<ProjectMemberRole | 'All'>('All');
   const [showAdd, setShowAdd] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -72,16 +74,21 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
   const [pendingRemove, setPendingRemove] = useState<ProjectMember | null>(null);
 
   useEffect(() => {
-    void fetchMembers(projectId, { page: 1, limit: 20, search: undefined });
+    void fetchMembers(projectId, { page: 1, limit: 10, search: undefined, role: undefined });
   }, [projectId, fetchMembers]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
       const trimmed = search.trim();
-      void fetchMembers(projectId, { page: 1, search: trimmed || undefined });
+      void fetchMembers(projectId, {
+        page: 1,
+        limit: 10,
+        search: trimmed || undefined,
+        role: roleFilter === 'All' ? undefined : roleFilter,
+      });
     }, 300);
     return () => window.clearTimeout(handle);
-  }, [search, projectId, fetchMembers]);
+  }, [search, roleFilter, projectId, fetchMembers]);
 
   useEffect(() => {
     if (!showAdd) return;
@@ -95,12 +102,28 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
         if (isPersonal) {
           result = (await projectApi.listPersonalCollaborators(accessToken)).data;
         } else if (organizationId) {
-          const res = await organizationMemberApi.list(
+          const firstPage = await organizationMemberApi.list(
             organizationId,
-            { limit: 100, sortOrder: 'ASC' },
+            { page: 1, limit: 100, sortOrder: 'ASC' },
             accessToken,
           );
-          result = res.data.map((m) => ({ id: m.userId, name: m.name, email: m.email }));
+          const allOrgMembers = [...firstPage.data];
+          const totalPages = firstPage.meta?.totalPages ?? 1;
+          if (totalPages > 1) {
+            const rest = await Promise.all(
+              Array.from({ length: totalPages - 1 }, (_, i) =>
+                organizationMemberApi.list(
+                  organizationId,
+                  { page: i + 2, limit: 100, sortOrder: 'ASC' },
+                  accessToken,
+                ),
+              ),
+            );
+            for (const pageRes of rest) {
+              allOrgMembers.push(...pageRes.data);
+            }
+          }
+          result = allOrgMembers.map((m) => ({ id: m.userId, name: m.name, email: m.email }));
         }
         if (!cancelled) setCandidates(result);
       } catch (err) {
@@ -207,9 +230,16 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
           style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
         />
         <select
-          value="All"
-          onChange={() => {
-            void fetchMembers(projectId, { page: 1, search: search.trim() || undefined });
+          value={roleFilter}
+          onChange={(e) => {
+            const nextRole = e.target.value as ProjectMemberRole | 'All';
+            setRoleFilter(nextRole);
+            void fetchMembers(projectId, {
+              page: 1,
+              limit: 10,
+              search: search.trim() || undefined,
+              role: nextRole === 'All' ? undefined : nextRole,
+            });
           }}
           aria-label="Filter by role"
           style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
@@ -279,32 +309,23 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
         </div>
       )}
 
-      {membersPagination && membersPagination.totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 13, color: '#6A6E85' }}>
-            Page {membersPagination.page} of {membersPagination.totalPages}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={membersPagination.page <= 1 || membersLoading}
-              onClick={() => void fetchMembers(projectId, { page: membersPagination.page - 1, search: search.trim() || undefined })}
-              style={{ minHeight: 34, padding: '0 12px' }}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={membersPagination.page >= membersPagination.totalPages || membersLoading}
-              onClick={() => void fetchMembers(projectId, { page: membersPagination.page + 1, search: search.trim() || undefined })}
-              style={{ minHeight: 34, padding: '0 12px' }}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+      {membersPagination && (
+        <Pagination
+          showWhenSinglePage
+          page={membersPagination.page}
+          totalPages={membersPagination.totalPages}
+          total={membersPagination.total}
+          pageSize={membersPagination.limit}
+          disabled={membersLoading}
+          onPageChange={(nextPage) =>
+            void fetchMembers(projectId, {
+              page: nextPage,
+              limit: 10,
+              search: search.trim() || undefined,
+              role: roleFilter === 'All' ? undefined : roleFilter,
+            })
+          }
+        />
       )}
 
       <Modal open={showAdd} title="Add project member" onClose={() => { if (!membersAdding) setShowAdd(false); }}>

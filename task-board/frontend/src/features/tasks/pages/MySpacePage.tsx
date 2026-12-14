@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock, Share2, Sparkles } from 'lucide-react';
+import { Pagination, paginateItems } from '../../../components/ui/Pagination';
 import { DashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -9,6 +10,7 @@ import {
   COLUMN_TYPE_CONFIG,
   PRIORITY_CONFIG,
   formatShortDate,
+  getTaskBoardPath,
   isTaskOverdue,
 } from '../components/task-ui.utils';
 import type { MySpaceResponse, MyTaskItem } from '../types/task.types';
@@ -122,6 +124,9 @@ function TaskRow({
   );
 }
 
+const PERSONAL_PROJECTS_PAGE_SIZE = 6;
+const WORK_QUEUE_PAGE_SIZE = 10;
+
 export function MySpacePage() {
   const navigate = useNavigate();
   const token = useAuthStore((s) => s.accessToken);
@@ -131,13 +136,26 @@ export function MySpacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PRIVATE' | 'ASSIGNED'>('ALL');
+  const [projectsPage, setProjectsPage] = useState(1);
+  const [workQueuePage, setWorkQueuePage] = useState(1);
+
+  useEffect(() => {
+    setWorkQueuePage(1);
+  }, [activeTab]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
     runSummarySwr<MySpaceResponse>(
-      `my-space:${token ?? 'anon'}`,
-      () => tasksApi.mySpace(token),
+      `my-space:${token ?? 'anon'}:${activeTab}:${workQueuePage}:${projectsPage}`,
+      () =>
+        tasksApi.mySpace(token, {
+          tab: activeTab,
+          page: workQueuePage,
+          limit: WORK_QUEUE_PAGE_SIZE,
+          projectPage: projectsPage,
+          projectLimit: PERSONAL_PROJECTS_PAGE_SIZE,
+        }),
       {
         isCancelled: () => cancelled,
         onData: (res) => setData(res),
@@ -149,9 +167,9 @@ export function MySpacePage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, activeTab, workQueuePage, projectsPage]);
 
-  if (loading) {
+  if (loading && !data) {
     return <DashboardSkeleton />;
   }
 
@@ -164,9 +182,7 @@ export function MySpacePage() {
   }
 
   const openTaskBoard = (task: MyTaskItem) => {
-    navigate(
-      `/organizations/${task.organizationId}/projects/${task.projectId}/board?boardId=${task.boardId}`,
-    );
+    navigate(getTaskBoardPath(task));
   };
 
   const visibleTasks =
@@ -175,6 +191,25 @@ export function MySpacePage() {
       : activeTab === 'ASSIGNED'
         ? data.assignedOrgTasks
         : [...data.personalTasks, ...data.assignedOrgTasks];
+
+  const projectsPaged = data.personalProjectsPagination
+    ? {
+        items: data.personalProjects,
+        page: data.personalProjectsPagination.page,
+        totalPages: data.personalProjectsPagination.totalPages,
+        total: data.personalProjectsPagination.total,
+      }
+    : paginateItems(data.personalProjects, projectsPage, PERSONAL_PROJECTS_PAGE_SIZE);
+
+  const workQueuePaged =
+    data.workQueueTasks && data.workQueuePagination
+      ? {
+          items: data.workQueueTasks,
+          page: data.workQueuePagination.page,
+          totalPages: data.workQueuePagination.totalPages,
+          total: data.workQueuePagination.total,
+        }
+      : paginateItems(visibleTasks, workQueuePage, WORK_QUEUE_PAGE_SIZE);
 
   return (
     <div style={{ display: 'grid', gap: 20, maxWidth: 1200 }}>
@@ -231,7 +266,7 @@ export function MySpacePage() {
       <section style={{ display: 'grid', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-            Personal Projects ({data.personalProjects.length})
+            Personal Projects ({data.stats.personalProjectsCount})
           </h2>
           <Link to="/personal/projects" style={{ fontSize: 13, fontWeight: 600, color: '#4F46E5', textDecoration: 'none' }}>
             Manage all →
@@ -260,33 +295,43 @@ export function MySpacePage() {
             </Link>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
-            {data.personalProjects.map((project) => (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() => navigate(`/organizations/${project.organizationId}/projects/${project.id}`)}
-                style={{
-                  textAlign: 'left',
-                  background: '#fff',
-                  border: '1px solid #E7E5DF',
-                  borderRadius: 14,
-                  padding: 16,
-                  display: 'grid',
-                  gap: 8,
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 15, color: '#1B1D2A' }}>{project.name}</div>
-                <div style={{ fontSize: 13, color: '#6A6E85', minHeight: 18 }}>
-                  {project.description || 'No description'}
-                </div>
-                <div style={{ display: 'flex', gap: 8, fontSize: 11, fontWeight: 600, color: '#4A4E63' }}>
-                  <span>{project.status}</span>
-                  <span>•</span>
-                  <span>{project.priority}</span>
-                </div>
-              </button>
-            ))}
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
+              {projectsPaged.items.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => navigate(`/personal/projects/${project.id}`)}
+                  style={{
+                    textAlign: 'left',
+                    background: '#fff',
+                    border: '1px solid #E7E5DF',
+                    borderRadius: 14,
+                    padding: 16,
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 15, color: '#1B1D2A' }}>{project.name}</div>
+                  <div style={{ fontSize: 13, color: '#6A6E85', minHeight: 18 }}>
+                    {project.description || 'No description'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, fontSize: 11, fontWeight: 600, color: '#4A4E63' }}>
+                    <span>{project.status}</span>
+                    <span>•</span>
+                    <span>{project.priority}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <Pagination
+              showWhenSinglePage
+              page={projectsPaged.page}
+              totalPages={projectsPaged.totalPages}
+              total={projectsPaged.total}
+              pageSize={PERSONAL_PROJECTS_PAGE_SIZE}
+              onPageChange={setProjectsPage}
+            />
           </div>
         )}
       </section>
@@ -296,7 +341,7 @@ export function MySpacePage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <CheckCircle2 size={18} color="#4F46E5" />
-            Work Queue ({visibleTasks.length})
+            Work Queue ({workQueuePaged.total})
           </h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
@@ -304,26 +349,26 @@ export function MySpacePage() {
               className={`chip ${activeTab === 'ALL' ? 'on' : ''}`}
               onClick={() => setActiveTab('ALL')}
             >
-              All ({data.personalTasks.length + data.assignedOrgTasks.length})
+              All ({data.stats.totalPersonalTasks + data.stats.totalAssignedOrgTasks})
             </button>
             <button
               type="button"
               className={`chip ${activeTab === 'PRIVATE' ? 'on' : ''}`}
               onClick={() => setActiveTab('PRIVATE')}
             >
-              Private ({data.personalTasks.length})
+              Private ({data.stats.totalPersonalTasks})
             </button>
             <button
               type="button"
               className={`chip ${activeTab === 'ASSIGNED' ? 'on' : ''}`}
               onClick={() => setActiveTab('ASSIGNED')}
             >
-              Assigned in Orgs ({data.assignedOrgTasks.length})
+              Assigned in Orgs ({data.stats.totalAssignedOrgTasks})
             </button>
           </div>
         </div>
 
-        {visibleTasks.length === 0 ? (
+        {workQueuePaged.total === 0 ? (
           <div
             style={{
               background: '#fff',
@@ -342,9 +387,19 @@ export function MySpacePage() {
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 8 }}>
-            {visibleTasks.map((task) => (
+            {workQueuePaged.items.map((task) => (
               <TaskRow key={task.id} task={task} onOpen={openTaskBoard} />
             ))}
+            <div style={{ paddingTop: 6 }}>
+              <Pagination
+                page={workQueuePaged.page}
+                totalPages={workQueuePaged.totalPages}
+                total={workQueuePaged.total}
+                pageSize={WORK_QUEUE_PAGE_SIZE}
+                showWhenSinglePage
+                onPageChange={setWorkQueuePage}
+              />
+            </div>
           </div>
         )}
       </section>

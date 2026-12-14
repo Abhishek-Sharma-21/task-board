@@ -44,6 +44,26 @@ import { AssignTaskLabelsDto } from './dto/assign-task-labels.dto.js';
 import { AddTaskDependencyDto } from './dto/add-task-dependency.dto.js';
 import { NotificationCategory } from '../notifications/notification.constants.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { BoardsService } from '../boards/boards.service.js';
+
+function parsePositiveInt(value: unknown, fallback: number, max = 100): number {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(max, parsed);
+}
+
+function paginateArray<T>(items: T[], page: number, limit: number) {
+  const total = items.length;
+  return {
+    data: items.slice((page - 1) * limit, page * limit),
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}
 
 @Injectable()
 export class TasksService {
@@ -93,6 +113,9 @@ export class TasksService {
     @Optional()
     @InjectRepository(Organization)
     private readonly orgRepo?: Repository<Organization>,
+
+    @Optional()
+    private readonly boardsService?: BoardsService,
   ) {}
 
   private async findProject(projectId: string): Promise<Project> {
@@ -138,6 +161,27 @@ export class TasksService {
         'Due date cannot be earlier than start date',
       );
     }
+  }
+
+  private computeEstimateMinutesFromDates(
+    startDate: Date | null,
+    dueDate: Date | null,
+  ): number | null {
+    if (!startDate || !dueDate || dueDate < startDate) {
+      return null;
+    }
+    const startMs = Date.UTC(
+      startDate.getUTCFullYear(),
+      startDate.getUTCMonth(),
+      startDate.getUTCDate(),
+    );
+    const dueMs = Date.UTC(
+      dueDate.getUTCFullYear(),
+      dueDate.getUTCMonth(),
+      dueDate.getUTCDate(),
+    );
+    const diffDays = Math.round((dueMs - startMs) / 86_400_000);
+    return Math.max(1, diffDays) * 1440;
   }
 
   private async verifyBoardInProject(
@@ -261,12 +305,145 @@ export class TasksService {
     }
   }
 
+  /** Combined bootstrap payload for opening a project board page in a single HTTP request. */
+  async getProjectBoardWorkspace(
+    projectId: string,
+    userId: string,
+    preferredBoardId?: string,
+  ) {
+    let project: Project;
+    let organizationMeta: {
+      id: string;
+      name: string;
+      description: string | null;
+      workspaceType: WorkspaceType;
+      ownerId: string;
+      role: OrganizationRole;
+      createdAt: Date;
+      updatedAt: Date;
+    } | null = null;
+
+    if (this.projectAccessService) {
+      const ctx = await this.projectAccessService.assertCanReadProject(
+        projectId,
+        userId,
+      );
+      project = ctx.project;
+      organizationMeta = {
+        id: ctx.organization.id,
+        name: ctx.organization.name,
+        description: ctx.organization.description,
+        workspaceType: ctx.organization.workspaceType,
+        ownerId: ctx.organization.ownerId,
+        role:
+          ctx.orgMembership?.role ??
+          (ctx.isPersonalOwner ? OrganizationRole.OWNER : OrganizationRole.MEMBER),
+        createdAt: ctx.organization.createdAt,
+        updatedAt: ctx.organization.updatedAt,
+      };
+    } else {
+      project = await this.findProject(projectId);
+      await this.checkProjectReadAccess(project, userId);
+    }
+
+    const [boards, rawMembers, labels] = await Promise.all([
+      this.boardsService
+        ? this.boardsService.getBoardsForResolvedProject(project, userId)
+        : this.boardRepo.find({
+            where: { projectId },
+            order: { position: 'ASC', createdAt: 'DESC' },
+          }),
+      this.projectMemberRepo.find({
+        where: { projectId },
+        relations: { user: true },
+        order: { joinedAt: 'DESC' },
+        take: 100,
+      }),
+      this.taskLabelRepo.find({
+        where: { projectId },
+        order: { name: 'ASC' },
+      }),
+    ]);
+
+    const selectedBoard =
+      (preferredBoardId
+        ? boards.find((b) => b.id === preferredBoardId)
+        : undefined) ??
+      boards.find((b) => b.isDefault) ??
+      boards[0] ??
+      null;
+
+    const rawTasks = selectedBoard
+      ? await this.taskRepo.find({
+          where: { boardId: selectedBoard.id },
+          order: { position: 'ASC', createdAt: 'DESC' },
+        })
+      : [];
+
+    const tasks = await this.formatTasks(rawTasks);
+
+    return {
+      project: {
+        ...project,
+        workspaceType: organizationMeta?.workspaceType,
+      },
+      organization: organizationMeta,
+      boards,
+      selectedBoardId: selectedBoard?.id ?? null,
+      tasks,
+      labels: labels.map((l) => ({
+        id: l.id,
+        name: l.name,
+        color: l.color,
+      })),
+      members: rawMembers
+        .filter((m) => Boolean(m.user))
+        .map((m) => ({
+          id: m.id,
+          projectId: m.projectId,
+          userId: m.userId,
+          role: m.role,
+          joinedAt: m.joinedAt,
+          user: {
+            id: m.user.id,
+            name: m.user.name,
+            email: m.user.email,
+          },
+        })),
+    };
+  }
+
   // --- Cross-project tasks & workspace dashboard for current user ---
 
-  private async loadWorkspaceOverviewData(
+  private async fetchFilteredOrgMemberships(
     userId: string,
     filter?: { organizationId?: string; workspaceType?: WorkspaceType },
-  ) {
+  ): Promise<OrganizationMember[]> {
+    if (typeof this.organizationMemberRepo.createQueryBuilder === 'function') {
+      const qb = this.organizationMemberRepo
+        .createQueryBuilder('om')
+        .innerJoinAndSelect('om.organization', 'organization')
+        .where('om.userId = :userId', { userId })
+        .orderBy('om.joinedAt', 'DESC');
+
+      if (filter?.organizationId) {
+        qb.andWhere('om.organizationId = :organizationId', {
+          organizationId: filter.organizationId,
+        });
+      }
+      if (filter?.workspaceType) {
+        qb.andWhere('organization.workspaceType = :workspaceType', {
+          workspaceType: filter.workspaceType,
+        });
+      }
+
+      const orgMemberships = await qb.getMany();
+      if (filter?.organizationId && orgMemberships.length === 0) {
+        throw new ForbiddenException('You do not have access to this workspace');
+      }
+      return orgMemberships;
+    }
+
     const allOrgMemberships = await this.organizationMemberRepo.find({
       where: { userId },
       relations: { organization: true },
@@ -292,18 +469,49 @@ export class TasksService {
       throw new ForbiddenException('You do not have access to this workspace');
     }
 
-    if (orgMemberships.length === 0) {
-      return {
-        orgMemberships: [],
-        userProjectMemberships: [],
-        projects: [],
-        boards: [],
-        columns: [],
-        tasks: [],
-      };
+    return orgMemberships;
+  }
+
+  private async fetchAccessibleProjects(
+    userId: string,
+    orgMemberships: OrganizationMember[],
+  ): Promise<{ projects: Project[]; userProjectMemberships: ProjectMember[] }> {
+    const orgIds = orgMemberships.map((m) => m.organizationId);
+    const adminOrgIdList = orgMemberships
+      .filter((m) =>
+        [OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(m.role),
+      )
+      .map((m) => m.organizationId);
+
+    if (typeof this.projectRepo.createQueryBuilder === 'function') {
+      const qb = this.projectRepo
+        .createQueryBuilder('project')
+        .where('project.organizationId IN (:...orgIds)', { orgIds })
+        .orderBy('project.updatedAt', 'DESC');
+
+      if (adminOrgIdList.length === 0) {
+        qb.innerJoin(
+          ProjectMember,
+          'pm',
+          'pm.projectId = project.id AND pm.userId = :userId',
+          { userId },
+        );
+      } else if (adminOrgIdList.length < orgIds.length) {
+        qb.leftJoin(
+          ProjectMember,
+          'pm',
+          'pm.projectId = project.id AND pm.userId = :userId',
+          { userId },
+        ).andWhere(
+          '(project.organizationId IN (:...adminOrgIdList) OR pm.id IS NOT NULL)',
+          { adminOrgIdList },
+        );
+      }
+
+      const projects = await qb.getMany();
+      return { projects, userProjectMemberships: [] };
     }
 
-    const orgIds = orgMemberships.map((m) => m.organizationId);
     const [allProjects, userProjectMemberships] = await Promise.all([
       this.projectRepo.find({
         where: { organizationId: In(orgIds) },
@@ -315,33 +523,61 @@ export class TasksService {
       }) ?? Promise.resolve([]),
     ]);
 
-    // Respect org-level project assignment policy: Org MEMBER only sees assigned projects
-    const adminOrgIds = new Set(
-      orgMemberships
-        .filter((m) =>
-          [OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(m.role),
-        )
-        .map((m) => m.organizationId),
-    );
+    const adminOrgIds = new Set(adminOrgIdList);
     const assignedProjectIds = new Set(
       userProjectMemberships.map((pm) => pm.projectId),
     );
 
     const projects =
-      userProjectMemberships.length > 0 || allProjects.some((p) => !adminOrgIds.has(p.organizationId))
+      userProjectMemberships.length > 0 ||
+      allProjects.some((p) => !adminOrgIds.has(p.organizationId))
         ? allProjects.filter(
             (p) => adminOrgIds.has(p.organizationId) || assignedProjectIds.has(p.id),
           )
         : allProjects;
 
+    return { projects, userProjectMemberships };
+  }
+
+  private async loadWorkspaceOverviewData(
+    userId: string,
+    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+    options?: {
+      withCounts?: boolean;
+      onlyPersonalOrAssigned?: boolean;
+      skipTasksLoad?: boolean;
+    },
+  ) {
+    const orgMemberships = await this.fetchFilteredOrgMemberships(userId, filter);
+
+    if (orgMemberships.length === 0) {
+      return {
+        orgMemberships: [],
+        userProjectMemberships: [] as ProjectMember[],
+        projects: [] as Project[],
+        boards: [] as Board[],
+        columns: [] as BoardColumn[],
+        tasks: [] as Task[],
+        columnCountByBoard: new Map<string, number>(),
+        taskCountByBoard: new Map<string, number>(),
+        doneCountByBoard: new Map<string, number>(),
+      };
+    }
+
+    const { projects, userProjectMemberships } =
+      await this.fetchAccessibleProjects(userId, orgMemberships);
+
     if (projects.length === 0) {
       return {
         orgMemberships,
         userProjectMemberships,
-        projects: [],
-        boards: [],
-        columns: [],
-        tasks: [],
+        projects: [] as Project[],
+        boards: [] as Board[],
+        columns: [] as BoardColumn[],
+        tasks: [] as Task[],
+        columnCountByBoard: new Map<string, number>(),
+        taskCountByBoard: new Map<string, number>(),
+        doneCountByBoard: new Map<string, number>(),
       };
     }
 
@@ -356,22 +592,149 @@ export class TasksService {
         orgMemberships,
         userProjectMemberships,
         projects,
-        boards: [],
-        columns: [],
-        tasks: [],
+        boards: [] as Board[],
+        columns: [] as BoardColumn[],
+        tasks: [] as Task[],
+        columnCountByBoard: new Map<string, number>(),
+        taskCountByBoard: new Map<string, number>(),
+        doneCountByBoard: new Map<string, number>(),
       };
     }
 
     const boardIds = boards.map((b) => b.id);
-    const [columns, tasks] = await Promise.all([
-      this.boardColumnRepo.find({
-        where: { boardId: In(boardIds) },
-      }),
-      this.taskRepo.find({
-        where: { boardId: In(boardIds) },
-        order: { updatedAt: 'DESC' },
-      }),
+    const personalOrgIds = new Set(
+      orgMemberships
+        .filter((m) => m.organization?.workspaceType === WorkspaceType.PERSONAL)
+        .map((m) => m.organizationId),
+    );
+    const personalProjectIds = projects
+      .filter((p) => personalOrgIds.has(p.organizationId))
+      .map((p) => p.id);
+
+    const useSqlTaskFilter =
+      Boolean(options?.onlyPersonalOrAssigned) &&
+      typeof this.taskRepo.createQueryBuilder === 'function';
+
+    const tasksPromise: Promise<Task[]> = options?.skipTasksLoad
+      ? Promise.resolve([])
+      : useSqlTaskFilter
+        ? (() => {
+            const qb = this.taskRepo
+              .createQueryBuilder('task')
+              .where('task.boardId IN (:...boardIds)', { boardIds })
+              .orderBy('task.updatedAt', 'DESC');
+
+            const assignedSubQuery = qb
+              .subQuery()
+              .select('1')
+              .from(TaskAssignee, 'ta')
+              .where('ta.taskId = task.id')
+              .andWhere('ta.userId = :userId')
+              .getQuery();
+
+            if (personalProjectIds.length > 0) {
+              qb.andWhere(
+                `(task.projectId IN (:...personalProjectIds) OR EXISTS ${assignedSubQuery})`,
+                { personalProjectIds, userId },
+              );
+            } else {
+              qb.andWhere(`EXISTS ${assignedSubQuery}`, { userId });
+            }
+
+            return qb.getMany();
+          })()
+        : this.taskRepo.find({
+            where: { boardId: In(boardIds) },
+            order: { updatedAt: 'DESC' },
+          });
+
+    const columnsPromise =
+      typeof this.boardColumnRepo.createQueryBuilder === 'function'
+        ? this.boardColumnRepo
+            .createQueryBuilder('col')
+            .select(['col.id', 'col.boardId', 'col.name', 'col.type'])
+            .where('col.boardId IN (:...boardIds)', { boardIds })
+            .getMany()
+        : this.boardColumnRepo.find({
+            where: { boardId: In(boardIds) },
+          });
+
+    const useSqlCounts =
+      Boolean(options?.withCounts) &&
+      typeof this.boardColumnRepo.createQueryBuilder === 'function' &&
+      typeof this.taskRepo.createQueryBuilder === 'function';
+
+    const colCountsPromise: Promise<Array<{ boardId: string; columnCount: string | number }>> =
+      useSqlCounts
+        ? this.boardColumnRepo
+            .createQueryBuilder('col')
+            .select('col.boardId', 'boardId')
+            .addSelect('COUNT(*)', 'columnCount')
+            .where('col.boardId IN (:...boardIds)', { boardIds })
+            .groupBy('col.boardId')
+            .getRawMany()
+        : Promise.resolve([]);
+
+    const taskCountsPromise: Promise<
+      Array<{ boardId: string; taskCount: string | number; doneCount: string | number }>
+    > = useSqlCounts
+      ? this.taskRepo
+          .createQueryBuilder('task')
+          .innerJoin(BoardColumn, 'col', 'col.id = task.boardColumnId')
+          .select('task.boardId', 'boardId')
+          .addSelect('COUNT(*)', 'taskCount')
+          .addSelect(
+            'COALESCE(SUM(CASE WHEN col.type = :doneType THEN 1 ELSE 0 END), 0)',
+            'doneCount',
+          )
+          .where('task.boardId IN (:...boardIds)', {
+            boardIds,
+            doneType: BoardColumnType.DONE,
+          })
+          .groupBy('task.boardId')
+          .getRawMany()
+      : Promise.resolve([]);
+
+    const [columns, tasks, colCountRows, taskCountRows] = await Promise.all([
+      columnsPromise,
+      tasksPromise,
+      colCountsPromise,
+      taskCountsPromise,
     ]);
+
+    const columnCountByBoard = new Map<string, number>();
+    const taskCountByBoard = new Map<string, number>();
+    const doneCountByBoard = new Map<string, number>();
+
+    if (useSqlCounts) {
+      for (const row of colCountRows) {
+        columnCountByBoard.set(row.boardId, Number(row.columnCount) || 0);
+      }
+      for (const row of taskCountRows) {
+        taskCountByBoard.set(row.boardId, Number(row.taskCount) || 0);
+        doneCountByBoard.set(row.boardId, Number(row.doneCount) || 0);
+      }
+    } else if (options?.withCounts) {
+      const colTypeMap = new Map(columns.map((c) => [c.id, c.type]));
+      for (const column of columns) {
+        columnCountByBoard.set(
+          column.boardId,
+          (columnCountByBoard.get(column.boardId) ?? 0) + 1,
+        );
+      }
+      for (const task of tasks) {
+        taskCountByBoard.set(
+          task.boardId,
+          (taskCountByBoard.get(task.boardId) ?? 0) + 1,
+        );
+        if (colTypeMap.get(task.boardColumnId) === BoardColumnType.DONE) {
+          doneCountByBoard.set(
+            task.boardId,
+            (doneCountByBoard.get(task.boardId) ?? 0) + 1,
+          );
+        }
+      }
+    }
 
     return {
       orgMemberships,
@@ -380,6 +743,9 @@ export class TasksService {
       boards,
       columns,
       tasks,
+      columnCountByBoard,
+      taskCountByBoard,
+      doneCountByBoard,
     };
   }
 
@@ -419,35 +785,501 @@ export class TasksService {
     });
   }
 
+  private async queryWorkspaceTasks(params: {
+    userId: string;
+    orgMemberships: OrganizationMember[];
+    projects: Project[];
+    boards: Board[];
+    boardIds: string[];
+    page?: number;
+    limit?: number;
+    search?: string;
+    priority?: TaskPriority;
+    status?: BoardColumnType;
+    scheduled?: 'scheduled' | 'unscheduled';
+    assignedToMeOnly?: boolean;
+    overdueOnly?: boolean;
+    scopeClause?: 'MY_SPACE_ALL' | 'MY_SPACE_PRIVATE' | 'MY_SPACE_ASSIGNED';
+    personalProjectIds?: string[];
+    orgBoardIds?: string[];
+  }): Promise<{ tasks: Task[]; total: number }> {
+    const {
+      userId,
+      orgMemberships,
+      projects,
+      boards,
+      boardIds,
+      page,
+      limit,
+      search,
+      priority,
+      status,
+      scheduled,
+      assignedToMeOnly,
+      overdueOnly,
+      scopeClause,
+      personalProjectIds = [],
+      orgBoardIds = [],
+    } = params;
+
+    if (boardIds.length === 0) {
+      return { tasks: [], total: 0 };
+    }
+
+    if (scopeClause === 'MY_SPACE_PRIVATE' && personalProjectIds.length === 0) {
+      return { tasks: [], total: 0 };
+    }
+    if (scopeClause === 'MY_SPACE_ASSIGNED' && orgBoardIds.length === 0) {
+      return { tasks: [], total: 0 };
+    }
+
+    const qb = this.taskRepo
+      .createQueryBuilder('task')
+      .innerJoin(BoardColumn, 'col', 'col.id = task.boardColumnId')
+      .where('task.boardId IN (:...boardIds)', { boardIds })
+      .orderBy('task.updatedAt', 'DESC');
+
+    const assignedSubQuery = qb
+      .subQuery()
+      .select('1')
+      .from(TaskAssignee, 'ta')
+      .where('ta.taskId = task.id')
+      .andWhere('ta.userId = :userId')
+      .getQuery();
+
+    if (scopeClause === 'MY_SPACE_PRIVATE') {
+      qb.andWhere('task.projectId IN (:...personalProjectIds)', {
+        personalProjectIds,
+      });
+    } else if (scopeClause === 'MY_SPACE_ASSIGNED') {
+      qb.andWhere(`task.boardId IN (:...orgBoardIds) AND EXISTS ${assignedSubQuery}`, {
+        orgBoardIds,
+        userId,
+      });
+    } else if (scopeClause === 'MY_SPACE_ALL') {
+      if (personalProjectIds.length > 0 && orgBoardIds.length > 0) {
+        qb.andWhere(
+          `(task.projectId IN (:...personalProjectIds) OR (task.boardId IN (:...orgBoardIds) AND EXISTS ${assignedSubQuery}))`,
+          { personalProjectIds, orgBoardIds, userId },
+        );
+      } else if (personalProjectIds.length > 0) {
+        qb.andWhere('task.projectId IN (:...personalProjectIds)', {
+          personalProjectIds,
+        });
+      } else if (orgBoardIds.length > 0) {
+        qb.andWhere(`task.boardId IN (:...orgBoardIds) AND EXISTS ${assignedSubQuery}`, {
+          orgBoardIds,
+          userId,
+        });
+      } else {
+        return { tasks: [], total: 0 };
+      }
+    }
+
+    const trimmedSearch = search?.trim();
+    if (trimmedSearch) {
+      const qLower = trimmedSearch.toLowerCase();
+      const orgNameById = new Map(
+        orgMemberships.map((m) => [m.organizationId, m.organization?.name ?? '']),
+      );
+      const matchingProjectIds = projects
+        .filter(
+          (p) =>
+            p.name.toLowerCase().includes(qLower) ||
+            (orgNameById.get(p.organizationId) ?? '').toLowerCase().includes(qLower),
+        )
+        .map((p) => p.id);
+      const matchingBoardIds = boards
+        .filter((b) => b.name.toLowerCase().includes(qLower))
+        .map((b) => b.id);
+
+      const searchClauses = ['task.title ILIKE :searchTerm'];
+      const searchParams: Record<string, unknown> = {
+        searchTerm: `%${trimmedSearch}%`,
+      };
+      if (matchingProjectIds.length > 0) {
+        searchClauses.push('task.projectId IN (:...matchingProjectIds)');
+        searchParams.matchingProjectIds = matchingProjectIds;
+      }
+      if (matchingBoardIds.length > 0) {
+        searchClauses.push('task.boardId IN (:...matchingBoardIds)');
+        searchParams.matchingBoardIds = matchingBoardIds;
+      }
+      qb.andWhere(`(${searchClauses.join(' OR ')})`, searchParams);
+    }
+
+    if (priority) {
+      qb.andWhere('task.priority = :priority', { priority });
+    }
+    if (status) {
+      qb.andWhere('col.type = :colStatus', { colStatus: status });
+    }
+    if (scheduled === 'scheduled') {
+      qb.andWhere('(task.startDate IS NOT NULL OR task.dueDate IS NOT NULL)');
+    } else if (scheduled === 'unscheduled') {
+      qb.andWhere('(task.startDate IS NULL AND task.dueDate IS NULL)');
+    }
+    if (assignedToMeOnly) {
+      qb.andWhere(`EXISTS ${assignedSubQuery}`, { userId });
+    }
+    if (overdueOnly) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      qb.andWhere(
+        'col.type != :doneType AND task.completedAt IS NULL AND task.dueDate IS NOT NULL AND task.dueDate < :todayIso',
+        { doneType: BoardColumnType.DONE, todayIso },
+      );
+    }
+
+    if (page !== undefined || limit !== undefined) {
+      const safePage = parsePositiveInt(page, 1, 10000);
+      const safeLimit = parsePositiveInt(limit, 10, 200);
+      qb.skip((safePage - 1) * safeLimit).take(safeLimit);
+      const [tasks, total] = await qb.getManyAndCount();
+      return { tasks, total };
+    }
+
+    const tasks = await qb.getMany();
+    return { tasks, total: tasks.length };
+  }
+
+  private async queryDashboardTaskStats(
+    boardIds: string[],
+    personalProjectIds: string[],
+    userId: string,
+  ) {
+    if (boardIds.length === 0) {
+      return {
+        total: 0,
+        completed: 0,
+        overdue: 0,
+        dueSoon: 0,
+        assignedToMe: 0,
+        orgTotal: 0,
+        orgCompleted: 0,
+        personalTotal: 0,
+        personalCompleted: 0,
+      };
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const soonIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const isPersonalCond =
+      personalProjectIds.length > 0
+        ? 'task.projectId IN (:...personalProjectIds)'
+        : '1 = 0';
+
+    const qb = this.taskRepo
+      .createQueryBuilder('task')
+      .innerJoin(BoardColumn, 'col', 'col.id = task.boardColumnId');
+
+    const assignedSubQuery = qb
+      .subQuery()
+      .select('1')
+      .from(TaskAssignee, 'ta')
+      .where('ta.taskId = task.id')
+      .andWhere('ta.userId = :userId')
+      .getQuery();
+
+    qb.select('COUNT(*)', 'total')
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type = :doneType THEN 1 ELSE 0 END), 0)',
+        'completed',
+      )
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type != :doneType AND task.completedAt IS NULL AND task.dueDate IS NOT NULL AND task.dueDate < :todayIso THEN 1 ELSE 0 END), 0)',
+        'overdue',
+      )
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type != :doneType AND task.dueDate IS NOT NULL AND task.dueDate >= :todayIso AND task.dueDate <= :soonIso THEN 1 ELSE 0 END), 0)',
+        'dueSoon',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN EXISTS ${assignedSubQuery} THEN 1 ELSE 0 END), 0)`,
+        'assignedToMe',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN NOT (${isPersonalCond}) THEN 1 ELSE 0 END), 0)`,
+        'orgTotal',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN NOT (${isPersonalCond}) AND col.type = :doneType THEN 1 ELSE 0 END), 0)`,
+        'orgCompleted',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN ${isPersonalCond} THEN 1 ELSE 0 END), 0)`,
+        'personalTotal',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN ${isPersonalCond} AND col.type = :doneType THEN 1 ELSE 0 END), 0)`,
+        'personalCompleted',
+      )
+      .where('task.boardId IN (:...boardIds)', {
+        boardIds,
+        doneType: BoardColumnType.DONE,
+        todayIso,
+        soonIso,
+        userId,
+        ...(personalProjectIds.length > 0 ? { personalProjectIds } : {}),
+      });
+
+    const raw = await qb.getRawOne<Record<string, string | number>>();
+    return {
+      total: Number(raw?.total) || 0,
+      completed: Number(raw?.completed) || 0,
+      overdue: Number(raw?.overdue) || 0,
+      dueSoon: Number(raw?.dueSoon) || 0,
+      assignedToMe: Number(raw?.assignedToMe) || 0,
+      orgTotal: Number(raw?.orgTotal) || 0,
+      orgCompleted: Number(raw?.orgCompleted) || 0,
+      personalTotal: Number(raw?.personalTotal) || 0,
+      personalCompleted: Number(raw?.personalCompleted) || 0,
+    };
+  }
+
+  private async queryMySpaceStats(
+    boardIds: string[],
+    personalProjectIds: string[],
+    orgBoardIds: string[],
+    userId: string,
+  ) {
+    if (
+      boardIds.length === 0 ||
+      (personalProjectIds.length === 0 && orgBoardIds.length === 0)
+    ) {
+      return {
+        totalPersonalTasks: 0,
+        totalAssignedOrgTasks: 0,
+        completedCount: 0,
+        pendingCount: 0,
+        overdueCount: 0,
+        dueSoonCount: 0,
+      };
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const soonIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    const qb = this.taskRepo
+      .createQueryBuilder('task')
+      .innerJoin(BoardColumn, 'col', 'col.id = task.boardColumnId');
+
+    const assignedSubQuery = qb
+      .subQuery()
+      .select('1')
+      .from(TaskAssignee, 'ta')
+      .where('ta.taskId = task.id')
+      .andWhere('ta.userId = :userId')
+      .getQuery();
+
+    const personalCond =
+      personalProjectIds.length > 0
+        ? 'task.projectId IN (:...personalProjectIds)'
+        : '1 = 0';
+    const assignedOrgCond =
+      orgBoardIds.length > 0
+        ? `(task.boardId IN (:...orgBoardIds) AND EXISTS ${assignedSubQuery})`
+        : '1 = 0';
+
+    qb.select(
+      `COALESCE(SUM(CASE WHEN ${personalCond} THEN 1 ELSE 0 END), 0)`,
+      'totalPersonalTasks',
+    )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN ${assignedOrgCond} THEN 1 ELSE 0 END), 0)`,
+        'totalAssignedOrgTasks',
+      )
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type = :doneType THEN 1 ELSE 0 END), 0)',
+        'completedCount',
+      )
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type != :doneType AND task.completedAt IS NULL AND task.dueDate IS NOT NULL AND task.dueDate < :todayIso THEN 1 ELSE 0 END), 0)',
+        'overdueCount',
+      )
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN col.type != :doneType AND task.dueDate IS NOT NULL AND task.dueDate >= :todayIso AND task.dueDate <= :soonIso THEN 1 ELSE 0 END), 0)',
+        'dueSoonCount',
+      )
+      .where('task.boardId IN (:...boardIds)', { boardIds })
+      .andWhere(`(${personalCond} OR ${assignedOrgCond})`, {
+        doneType: BoardColumnType.DONE,
+        todayIso,
+        soonIso,
+        userId,
+        ...(personalProjectIds.length > 0 ? { personalProjectIds } : {}),
+        ...(orgBoardIds.length > 0 ? { orgBoardIds } : {}),
+      });
+
+    const raw = await qb.getRawOne<Record<string, string | number>>();
+    const totalPersonalTasks = Number(raw?.totalPersonalTasks) || 0;
+    const totalAssignedOrgTasks = Number(raw?.totalAssignedOrgTasks) || 0;
+    const completedCount = Number(raw?.completedCount) || 0;
+    const totalTracked = totalPersonalTasks + totalAssignedOrgTasks;
+    return {
+      totalPersonalTasks,
+      totalAssignedOrgTasks,
+      completedCount,
+      pendingCount: Math.max(0, totalTracked - completedCount),
+      overdueCount: Number(raw?.overdueCount) || 0,
+      dueSoonCount: Number(raw?.dueSoonCount) || 0,
+    };
+  }
+
   async getMyTasks(
     userId: string,
-    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+    filter?: {
+      organizationId?: string;
+      workspaceType?: WorkspaceType;
+      page?: number;
+      limit?: number;
+      search?: string;
+      priority?: TaskPriority;
+      status?: BoardColumnType;
+      scheduled?: 'scheduled' | 'unscheduled';
+    },
   ) {
+    const hasPagination =
+      filter?.page !== undefined || filter?.limit !== undefined;
+    const hasSqlFilters = Boolean(
+      hasPagination ||
+        filter?.search?.trim() ||
+        filter?.priority ||
+        filter?.status ||
+        filter?.scheduled,
+    );
+    const canSqlFilter =
+      hasSqlFilters && typeof this.taskRepo.createQueryBuilder === 'function';
+
     const { orgMemberships, projects, boards, columns, tasks } =
-      await this.loadWorkspaceOverviewData(userId, filter);
-    return this.enrichTasksWithContext(
+      await this.loadWorkspaceOverviewData(userId, filter, {
+        skipTasksLoad: canSqlFilter,
+      });
+
+    if (canSqlFilter) {
+      const boardIds = boards.map((b) => b.id);
+      const { tasks: filteredTasks, total } = await this.queryWorkspaceTasks({
+        userId,
+        orgMemberships,
+        projects,
+        boards,
+        boardIds,
+        page: filter?.page,
+        limit: filter?.limit,
+        search: filter?.search,
+        priority: filter?.priority,
+        status: filter?.status,
+        scheduled: filter?.scheduled,
+      });
+      const enriched = await this.enrichTasksWithContext(
+        filteredTasks,
+        orgMemberships,
+        projects,
+        boards,
+        columns,
+      );
+      if (hasPagination) {
+        const safePage = parsePositiveInt(filter?.page, 1, 10000);
+        const safeLimit = parsePositiveInt(filter?.limit, 10, 200);
+        return {
+          data: enriched,
+          pagination: {
+            total,
+            page: safePage,
+            limit: safeLimit,
+            totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+          },
+        };
+      }
+      return enriched;
+    }
+
+    const enrichedAll = await this.enrichTasksWithContext(
       tasks,
       orgMemberships,
       projects,
       boards,
       columns,
     );
+
+    const filtered = enrichedAll.filter((t) => {
+      if (filter?.priority && t.priority !== filter.priority) return false;
+      if (filter?.status && t.columnType !== filter.status) return false;
+      if (filter?.scheduled === 'scheduled' && !t.startDate && !t.dueDate) {
+        return false;
+      }
+      if (filter?.scheduled === 'unscheduled' && (t.startDate || t.dueDate)) {
+        return false;
+      }
+      if (filter?.search?.trim()) {
+        const q = filter.search.trim().toLowerCase();
+        const matches =
+          t.title.toLowerCase().includes(q) ||
+          t.projectName.toLowerCase().includes(q) ||
+          t.boardName.toLowerCase().includes(q) ||
+          t.organizationName.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    if (hasPagination) {
+      const safePage = parsePositiveInt(filter?.page, 1, 10000);
+      const safeLimit = parsePositiveInt(filter?.limit, 10, 200);
+      return paginateArray(filtered, safePage, safeLimit);
+    }
+
+    return filtered;
   }
 
   async getDashboardOverview(
     userId: string,
-    filter?: { organizationId?: string; workspaceType?: WorkspaceType },
+    filter?: {
+      organizationId?: string;
+      workspaceType?: WorkspaceType;
+      orgPage?: number;
+      orgLimit?: number;
+      projectPage?: number;
+      projectLimit?: number;
+      boardPage?: number;
+      boardLimit?: number;
+      taskPage?: number;
+      taskLimit?: number;
+      search?: string;
+      stageFilter?: BoardColumnType;
+      priority?: TaskPriority;
+      assignedToMeOnly?: boolean;
+      overdueOnly?: boolean;
+    },
   ) {
-    const { orgMemberships, projects, boards, columns, tasks } =
-      await this.loadWorkspaceOverviewData(userId, filter);
+    const hasPagination =
+      filter?.orgPage !== undefined ||
+      filter?.orgLimit !== undefined ||
+      filter?.projectPage !== undefined ||
+      filter?.projectLimit !== undefined ||
+      filter?.boardPage !== undefined ||
+      filter?.boardLimit !== undefined ||
+      filter?.taskPage !== undefined ||
+      filter?.taskLimit !== undefined;
+    const canSqlTaskQuery =
+      hasPagination && typeof this.taskRepo.createQueryBuilder === 'function';
 
-    const enrichedTasks = await this.enrichTasksWithContext(
-      tasks,
+    const {
       orgMemberships,
       projects,
       boards,
       columns,
-    );
+      tasks,
+      columnCountByBoard,
+      taskCountByBoard,
+      doneCountByBoard,
+    } = await this.loadWorkspaceOverviewData(userId, filter, {
+      withCounts: true,
+      skipTasksLoad: canSqlTaskQuery,
+    });
 
     const orgMap = new Map(
       orgMemberships.map((m) => [m.organizationId, m.organization]),
@@ -459,9 +1291,6 @@ export class TasksService {
     const taskCountByOrg = new Map<string, number>();
     const boardCountByProject = new Map<string, number>();
     const taskCountByProject = new Map<string, number>();
-    const columnCountByBoard = new Map<string, number>();
-    const taskCountByBoard = new Map<string, number>();
-    const doneCountByBoard = new Map<string, number>();
 
     for (const project of projects) {
       projectCountByOrg.set(
@@ -475,105 +1304,322 @@ export class TasksService {
         board.projectId,
         (boardCountByProject.get(board.projectId) ?? 0) + 1,
       );
+      const boardTasks = taskCountByBoard.get(board.id) ?? 0;
+      taskCountByProject.set(
+        board.projectId,
+        (taskCountByProject.get(board.projectId) ?? 0) + boardTasks,
+      );
       const project = projectMap.get(board.projectId);
       if (project) {
         boardCountByOrg.set(
           project.organizationId,
           (boardCountByOrg.get(project.organizationId) ?? 0) + 1,
         );
-      }
-    }
-
-    for (const column of columns) {
-      columnCountByBoard.set(
-        column.boardId,
-        (columnCountByBoard.get(column.boardId) ?? 0) + 1,
-      );
-    }
-
-    for (const task of enrichedTasks) {
-      taskCountByBoard.set(
-        task.boardId,
-        (taskCountByBoard.get(task.boardId) ?? 0) + 1,
-      );
-      if (task.columnType === BoardColumnType.DONE) {
-        doneCountByBoard.set(
-          task.boardId,
-          (doneCountByBoard.get(task.boardId) ?? 0) + 1,
-        );
-      }
-      taskCountByProject.set(
-        task.projectId,
-        (taskCountByProject.get(task.projectId) ?? 0) + 1,
-      );
-      if (task.organizationId) {
         taskCountByOrg.set(
-          task.organizationId,
-          (taskCountByOrg.get(task.organizationId) ?? 0) + 1,
+          project.organizationId,
+          (taskCountByOrg.get(project.organizationId) ?? 0) + boardTasks,
         );
       }
     }
+
+    const mappedOrgs = orgMemberships
+      .filter((m) => Boolean(m.organization))
+      .map((m) => ({
+        id: m.organization.id,
+        name: m.organization.name,
+        description: m.organization.description,
+        workspaceType: m.organization.workspaceType,
+        role: m.role,
+        joinedAt: m.joinedAt,
+        projectCount: projectCountByOrg.get(m.organization.id) ?? 0,
+        boardCount: boardCountByOrg.get(m.organization.id) ?? 0,
+        taskCount: taskCountByOrg.get(m.organization.id) ?? 0,
+      }));
+
+    const mappedProjects = projects.map((project) => ({
+      id: project.id,
+      organizationId: project.organizationId,
+      organizationName:
+        orgMap.get(project.organizationId)?.name ?? 'Organization',
+      workspaceType:
+        orgMap.get(project.organizationId)?.workspaceType ??
+        WorkspaceType.ORGANIZATION,
+      name: project.name,
+      description: project.description,
+      status: project.status,
+      priority: project.priority,
+      startDate: project.startDate,
+      dueDate: project.dueDate,
+      archivedAt: project.archivedAt,
+      boardCount: boardCountByProject.get(project.id) ?? 0,
+      taskCount: taskCountByProject.get(project.id) ?? 0,
+    }));
+
+    const mappedBoards = boards.map((board) => {
+      const project = projectMap.get(board.projectId);
+      const orgId = project?.organizationId ?? '';
+      return {
+        id: board.id,
+        projectId: board.projectId,
+        projectName: project?.name ?? 'Project',
+        organizationId: orgId,
+        organizationName:
+          (orgId ? orgMap.get(orgId)?.name : undefined) ?? 'Organization',
+        workspaceType:
+          (orgId ? orgMap.get(orgId)?.workspaceType : undefined) ??
+          WorkspaceType.ORGANIZATION,
+        name: board.name,
+        description: board.description,
+        isDefault: board.isDefault,
+        position: board.position,
+        columnCount: columnCountByBoard.get(board.id) ?? 0,
+        taskCount: taskCountByBoard.get(board.id) ?? 0,
+        doneCount: doneCountByBoard.get(board.id) ?? 0,
+      };
+    });
+
+    if (!hasPagination) {
+      const enrichedTasks = await this.enrichTasksWithContext(
+        tasks,
+        orgMemberships,
+        projects,
+        boards,
+        columns,
+      );
+      return {
+        organizations: mappedOrgs,
+        projects: mappedProjects,
+        boards: mappedBoards,
+        tasks: enrichedTasks,
+      };
+    }
+
+    const q = filter?.search?.trim().toLowerCase() ?? '';
+    const filteredOrgs = q
+      ? mappedOrgs.filter(
+          (o) =>
+            o.name.toLowerCase().includes(q) ||
+            (o.description ?? '').toLowerCase().includes(q) ||
+            o.role.toLowerCase().includes(q),
+        )
+      : mappedOrgs;
+    const filteredProjects = q
+      ? mappedProjects.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.organizationName.toLowerCase().includes(q) ||
+            (p.description ?? '').toLowerCase().includes(q),
+        )
+      : mappedProjects;
+    const filteredBoards = q
+      ? mappedBoards.filter(
+          (b) =>
+            b.name.toLowerCase().includes(q) ||
+            b.projectName.toLowerCase().includes(q) ||
+            b.organizationName.toLowerCase().includes(q) ||
+            (b.description ?? '').toLowerCase().includes(q),
+        )
+      : mappedBoards;
+
+    const boardIds = boards.map((b) => b.id);
+    const personalOrgIds = new Set(
+      orgMemberships
+        .filter((m) => m.organization?.workspaceType === WorkspaceType.PERSONAL)
+        .map((m) => m.organizationId),
+    );
+    const personalProjectIds = projects
+      .filter((p) => personalOrgIds.has(p.organizationId))
+      .map((p) => p.id);
+
+    const taskPage = parsePositiveInt(filter?.taskPage, 1, 10000);
+    const taskLimit = parsePositiveInt(filter?.taskLimit, 10, 200);
+
+    let pagedTasks: Awaited<ReturnType<TasksService['enrichTasksWithContext']>>;
+    let tasksPagination: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
+    let taskStats: Awaited<ReturnType<TasksService['queryDashboardTaskStats']>>;
+
+    if (canSqlTaskQuery) {
+      const [{ tasks: rawPageTasks, total }, computedStats] = await Promise.all([
+        this.queryWorkspaceTasks({
+          userId,
+          orgMemberships,
+          projects,
+          boards,
+          boardIds,
+          page: taskPage,
+          limit: taskLimit,
+          search: filter?.search,
+          priority: filter?.priority,
+          status: filter?.stageFilter,
+          assignedToMeOnly: filter?.assignedToMeOnly,
+          overdueOnly: filter?.overdueOnly,
+        }),
+        this.queryDashboardTaskStats(boardIds, personalProjectIds, userId),
+      ]);
+      pagedTasks = await this.enrichTasksWithContext(
+        rawPageTasks,
+        orgMemberships,
+        projects,
+        boards,
+        columns,
+      );
+      tasksPagination = {
+        total,
+        page: taskPage,
+        limit: taskLimit,
+        totalPages: Math.max(1, Math.ceil(total / taskLimit)),
+      };
+      taskStats = computedStats;
+    } else {
+      const enrichedAll = await this.enrichTasksWithContext(
+        tasks,
+        orgMemberships,
+        projects,
+        boards,
+        columns,
+      );
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const now = Date.now();
+      const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+
+      const isOverdueRow = (t: (typeof enrichedAll)[number]) =>
+        Boolean(
+          t.dueDate &&
+            !t.completedAt &&
+            t.columnType !== BoardColumnType.DONE &&
+            new Date(t.dueDate).getTime() < todayStart.getTime(),
+        );
+
+      const orgAll = enrichedAll.filter(
+        (t) => t.workspaceType !== WorkspaceType.PERSONAL,
+      );
+      const personalAll = enrichedAll.filter(
+        (t) => t.workspaceType === WorkspaceType.PERSONAL,
+      );
+      taskStats = {
+        total: enrichedAll.length,
+        completed: enrichedAll.filter((t) => t.columnType === BoardColumnType.DONE)
+          .length,
+        overdue: enrichedAll.filter(isOverdueRow).length,
+        dueSoon: enrichedAll.filter((t) => {
+          if (t.columnType === BoardColumnType.DONE || !t.dueDate) return false;
+          const due = new Date(t.dueDate).getTime();
+          return due >= now && due <= now + threeDaysMs;
+        }).length,
+        assignedToMe: enrichedAll.filter((t) =>
+          t.assignees.some((a) => a.id === userId),
+        ).length,
+        orgTotal: orgAll.length,
+        orgCompleted: orgAll.filter((t) => t.columnType === BoardColumnType.DONE)
+          .length,
+        personalTotal: personalAll.length,
+        personalCompleted: personalAll.filter(
+          (t) => t.columnType === BoardColumnType.DONE,
+        ).length,
+      };
+
+      const filteredAll = enrichedAll.filter((t) => {
+        if (filter?.priority && t.priority !== filter.priority) return false;
+        if (filter?.stageFilter && t.columnType !== filter.stageFilter) return false;
+        if (filter?.assignedToMeOnly && !t.assignees.some((a) => a.id === userId))
+          return false;
+        if (filter?.overdueOnly && !isOverdueRow(t)) return false;
+        if (q) {
+          const matches =
+            t.title.toLowerCase().includes(q) ||
+            t.organizationName.toLowerCase().includes(q) ||
+            t.projectName.toLowerCase().includes(q) ||
+            t.boardName.toLowerCase().includes(q);
+          if (!matches) return false;
+        }
+        return true;
+      });
+      const sliced = paginateArray(filteredAll, taskPage, taskLimit);
+      pagedTasks = sliced.data;
+      tasksPagination = sliced.pagination;
+    }
+
+    const orgPaged =
+      filter?.orgPage !== undefined || filter?.orgLimit !== undefined
+        ? paginateArray(
+            filteredOrgs,
+            parsePositiveInt(filter?.orgPage, 1, 10000),
+            parsePositiveInt(filter?.orgLimit, 6, 100),
+          )
+        : null;
+    const projectPaged =
+      filter?.projectPage !== undefined || filter?.projectLimit !== undefined
+        ? paginateArray(
+            filteredProjects,
+            parsePositiveInt(filter?.projectPage, 1, 10000),
+            parsePositiveInt(filter?.projectLimit, 6, 100),
+          )
+        : null;
+    const boardPaged =
+      filter?.boardPage !== undefined || filter?.boardLimit !== undefined
+        ? paginateArray(
+            filteredBoards,
+            parsePositiveInt(filter?.boardPage, 1, 10000),
+            parsePositiveInt(filter?.boardLimit, 6, 100),
+          )
+        : null;
 
     return {
-      organizations: orgMemberships
-        .filter((m) => Boolean(m.organization))
-        .map((m) => ({
-          id: m.organization.id,
-          name: m.organization.name,
-          description: m.organization.description,
-          workspaceType: m.organization.workspaceType,
-          role: m.role,
-          joinedAt: m.joinedAt,
-          projectCount: projectCountByOrg.get(m.organization.id) ?? 0,
-          boardCount: boardCountByOrg.get(m.organization.id) ?? 0,
-          taskCount: taskCountByOrg.get(m.organization.id) ?? 0,
-        })),
-      projects: projects.map((project) => ({
-        id: project.id,
-        organizationId: project.organizationId,
-        organizationName:
-          orgMap.get(project.organizationId)?.name ?? 'Organization',
-        workspaceType:
-          orgMap.get(project.organizationId)?.workspaceType ??
-          WorkspaceType.ORGANIZATION,
-        name: project.name,
-        description: project.description,
-        status: project.status,
-        priority: project.priority,
-        startDate: project.startDate,
-        dueDate: project.dueDate,
-        archivedAt: project.archivedAt,
-        boardCount: boardCountByProject.get(project.id) ?? 0,
-        taskCount: taskCountByProject.get(project.id) ?? 0,
-      })),
-      boards: boards.map((board) => {
-        const project = projectMap.get(board.projectId);
-        const orgId = project?.organizationId ?? '';
-        return {
-          id: board.id,
-          projectId: board.projectId,
-          projectName: project?.name ?? 'Project',
-          organizationId: orgId,
-          organizationName: (orgId ? orgMap.get(orgId)?.name : undefined) ?? 'Organization',
-          workspaceType:
-            (orgId ? orgMap.get(orgId)?.workspaceType : undefined) ??
-            WorkspaceType.ORGANIZATION,
-          name: board.name,
-          description: board.description,
-          isDefault: board.isDefault,
-          position: board.position,
-          columnCount: columnCountByBoard.get(board.id) ?? 0,
-          taskCount: taskCountByBoard.get(board.id) ?? 0,
-          doneCount: doneCountByBoard.get(board.id) ?? 0,
-        };
-      }),
-      tasks: enrichedTasks,
+      organizations: orgPaged ? orgPaged.data : filteredOrgs,
+      projects: projectPaged ? projectPaged.data : filteredProjects,
+      boards: boardPaged ? boardPaged.data : filteredBoards,
+      tasks: pagedTasks,
+      ...(orgPaged ? { organizationsPagination: orgPaged.pagination } : {}),
+      ...(projectPaged ? { projectsPagination: projectPaged.pagination } : {}),
+      ...(boardPaged ? { boardsPagination: boardPaged.pagination } : {}),
+      tasksPagination,
+      taskStats,
     };
   }
 
   /** Aggregated Personal My Space hub: private personal tasks/projects + assigned org tasks + workload stats. */
-  async getMySpace(userId: string) {
-    const overview = await this.loadWorkspaceOverviewData(userId);
+  async getMySpace(
+    userId: string,
+    query?: {
+      tab?: 'ALL' | 'PRIVATE' | 'ASSIGNED';
+      page?: number;
+      limit?: number;
+      projectPage?: number;
+      projectLimit?: number;
+    },
+  ) {
+    const hasPagination =
+      query?.page !== undefined ||
+      query?.limit !== undefined ||
+      query?.projectPage !== undefined ||
+      query?.projectLimit !== undefined;
+    const canSqlTaskQuery =
+      hasPagination && typeof this.taskRepo.createQueryBuilder === 'function';
+
+    const [overview, sharedWithMeCountSql] = await Promise.all([
+      this.loadWorkspaceOverviewData(userId, undefined, {
+        onlyPersonalOrAssigned: true,
+        skipTasksLoad: canSqlTaskQuery,
+      }),
+      typeof this.projectMemberRepo?.createQueryBuilder === 'function'
+        ? this.projectMemberRepo
+            .createQueryBuilder('pm')
+            .innerJoin('pm.project', 'project')
+            .innerJoin('project.organization', 'org')
+            .where('pm.userId = :userId', { userId })
+            .andWhere('org.workspaceType = :personalType', {
+              personalType: WorkspaceType.PERSONAL,
+            })
+            .andWhere('org.ownerId != :userId', { userId })
+            .getCount()
+        : Promise.resolve(null),
+    ]);
     let personalWorkspace: Organization | null =
       overview.orgMemberships.find(
         (m) => m.organization?.workspaceType === WorkspaceType.PERSONAL,
@@ -602,6 +1648,109 @@ export class TasksService {
       }
     }
 
+    const personalProjects = personalWorkspace
+      ? overview.projects.filter((p) => p.organizationId === personalWorkspace.id)
+      : [];
+    const personalProjectIds = personalProjects.map((p) => p.id);
+    const personalProjectIdSet = new Set(personalProjectIds);
+    const orgWorkspaceIds = new Set(
+      overview.orgMemberships
+        .filter((m) => m.organization?.workspaceType === WorkspaceType.ORGANIZATION)
+        .map((m) => m.organizationId),
+    );
+    const orgProjectIds = new Set(
+      overview.projects
+        .filter((p) => orgWorkspaceIds.has(p.organizationId))
+        .map((p) => p.id),
+    );
+    const orgBoardIds = overview.boards
+      .filter((b) => orgProjectIds.has(b.projectId))
+      .map((b) => b.id);
+
+    const sharedWithMeCount =
+      sharedWithMeCountSql !== null
+        ? sharedWithMeCountSql
+        : overview.userProjectMemberships.filter(
+            (pm) =>
+              pm.project?.organization?.workspaceType === WorkspaceType.PERSONAL &&
+              pm.project.organization.ownerId !== userId,
+          ).length;
+
+    if (canSqlTaskQuery) {
+      const tab = query?.tab ?? 'ALL';
+      const scopeClause =
+        tab === 'PRIVATE'
+          ? 'MY_SPACE_PRIVATE'
+          : tab === 'ASSIGNED'
+            ? 'MY_SPACE_ASSIGNED'
+            : 'MY_SPACE_ALL';
+      const wqPage = parsePositiveInt(query?.page, 1, 10000);
+      const wqLimit = parsePositiveInt(query?.limit, 10, 200);
+      const boardIds = overview.boards.map((b) => b.id);
+
+      const [{ tasks: rawPageTasks, total }, taskStats] = await Promise.all([
+        this.queryWorkspaceTasks({
+          userId,
+          orgMemberships: overview.orgMemberships,
+          projects: overview.projects,
+          boards: overview.boards,
+          boardIds,
+          page: wqPage,
+          limit: wqLimit,
+          scopeClause,
+          personalProjectIds,
+          orgBoardIds,
+        }),
+        this.queryMySpaceStats(
+          boardIds,
+          personalProjectIds,
+          orgBoardIds,
+          userId,
+        ),
+      ]);
+
+      const workQueueTasks = await this.enrichTasksWithContext(
+        rawPageTasks,
+        overview.orgMemberships,
+        overview.projects,
+        overview.boards,
+        overview.columns,
+      );
+
+      const projectsPaged = paginateArray(
+        personalProjects,
+        parsePositiveInt(query?.projectPage, 1, 10000),
+        parsePositiveInt(query?.projectLimit, 6, 100),
+      );
+
+      return {
+        personalWorkspace: personalWorkspace
+          ? {
+              id: personalWorkspace.id,
+              name: personalWorkspace.name,
+              description: personalWorkspace.description,
+              workspaceType: personalWorkspace.workspaceType,
+            }
+          : null,
+        personalProjects: projectsPaged.data,
+        personalProjectsPagination: projectsPaged.pagination,
+        personalTasks: [],
+        assignedOrgTasks: [],
+        workQueueTasks,
+        workQueuePagination: {
+          total,
+          page: wqPage,
+          limit: wqLimit,
+          totalPages: Math.max(1, Math.ceil(total / wqLimit)),
+        },
+        sharedWithMeCount,
+        stats: {
+          personalProjectsCount: personalProjects.length,
+          ...taskStats,
+        },
+      };
+    }
+
     const enrichedTasks = await this.enrichTasksWithContext(
       overview.tasks,
       overview.orgMemberships,
@@ -610,17 +1759,12 @@ export class TasksService {
       overview.columns,
     );
 
-    const personalProjects = personalWorkspace
-      ? overview.projects.filter((p) => p.organizationId === personalWorkspace.id)
-      : [];
-    const personalProjectIds = new Set(personalProjects.map((p) => p.id));
-
     const personalTasks = enrichedTasks.filter((t) =>
-      personalProjectIds.has(t.projectId),
+      personalProjectIdSet.has(t.projectId),
     );
     const assignedOrgTasks = enrichedTasks.filter(
       (t) =>
-        !personalProjectIds.has(t.projectId) &&
+        !personalProjectIdSet.has(t.projectId) &&
         t.workspaceType === WorkspaceType.ORGANIZATION &&
         t.assignees.some((a) => a.id === userId),
     );
@@ -644,12 +1788,52 @@ export class TasksService {
       return due >= now && due <= now + threeDaysMs;
     }).length;
 
-    const projectMemberships = overview.userProjectMemberships;
-    const sharedWithMeCount = projectMemberships.filter(
-      (pm) =>
-        pm.project?.organization?.workspaceType === WorkspaceType.PERSONAL &&
-        pm.project.organization.ownerId !== userId,
-    ).length;
+    if (hasPagination) {
+      const tab = query?.tab ?? 'ALL';
+      const wqSource =
+        tab === 'PRIVATE'
+          ? personalTasks
+          : tab === 'ASSIGNED'
+            ? assignedOrgTasks
+            : trackedTasks;
+      const wqPaged = paginateArray(
+        wqSource,
+        parsePositiveInt(query?.page, 1, 10000),
+        parsePositiveInt(query?.limit, 10, 200),
+      );
+      const projectsPaged = paginateArray(
+        personalProjects,
+        parsePositiveInt(query?.projectPage, 1, 10000),
+        parsePositiveInt(query?.projectLimit, 6, 100),
+      );
+
+      return {
+        personalWorkspace: personalWorkspace
+          ? {
+              id: personalWorkspace.id,
+              name: personalWorkspace.name,
+              description: personalWorkspace.description,
+              workspaceType: personalWorkspace.workspaceType,
+            }
+          : null,
+        personalProjects: projectsPaged.data,
+        personalProjectsPagination: projectsPaged.pagination,
+        personalTasks,
+        assignedOrgTasks,
+        workQueueTasks: wqPaged.data,
+        workQueuePagination: wqPaged.pagination,
+        sharedWithMeCount,
+        stats: {
+          personalProjectsCount: personalProjects.length,
+          totalPersonalTasks: personalTasks.length,
+          totalAssignedOrgTasks: assignedOrgTasks.length,
+          completedCount,
+          pendingCount,
+          overdueCount,
+          dueSoonCount,
+        },
+      };
+    }
 
     return {
       personalWorkspace: personalWorkspace
@@ -735,7 +1919,9 @@ export class TasksService {
       dueDate,
       parentTaskId: dto.parentTaskId ?? null,
       position,
-      estimateMinutes: dto.estimateMinutes ?? null,
+      estimateMinutes:
+        dto.estimateMinutes ??
+        this.computeEstimateMinutesFromDates(startDate, dueDate),
       completedAt: column.type === BoardColumnType.DONE ? new Date() : null,
       createdById: userId,
     });

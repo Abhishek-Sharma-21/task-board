@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Pagination, paginateItems } from '../../../components/ui/Pagination';
 import { InvitationsListSkeleton } from '../../../components/ui/Skeleton';
 import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -16,6 +17,7 @@ export function ReceivedInvitationsPage() {
   const fetchOrganizations = useOrganizationStore((s) => s.fetchOrganizations);
   const [searchParams, setSearchParams] = useSearchParams();
   const [invitations, setInvitations] = useState<ReceivedOrganizationInvitation[]>([]);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -109,6 +111,8 @@ export function ReceivedInvitationsPage() {
   }
 
   const needsEmailVerification = !!error && isEmailVerificationError(error);
+  const invitationsPageSize = 8;
+  const pagedInvitations = paginateItems(invitations, page, invitationsPageSize);
 
   return (
     <div style={{ padding: 24, maxWidth: 920, display: 'grid', gap: 20 }}>
@@ -162,7 +166,7 @@ export function ReceivedInvitationsPage() {
             No pending invitations.
           </div>
         ) : (
-          invitations.map((inv) => {
+          pagedInvitations.items.map((inv) => {
             const busy = busyId === inv.id;
             const expiresAt = new Date(inv.expiresAt);
             const expired = Number.isNaN(expiresAt.getTime()) ? false : expiresAt.getTime() <= Date.now();
@@ -190,6 +194,16 @@ export function ReceivedInvitationsPage() {
           })
         )}
       </div>
+
+      <Pagination
+        showWhenSinglePage
+        page={pagedInvitations.page}
+        totalPages={pagedInvitations.totalPages}
+        total={pagedInvitations.total}
+        pageSize={invitationsPageSize}
+        disabled={loading}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

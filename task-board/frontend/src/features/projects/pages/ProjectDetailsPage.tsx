@@ -9,10 +9,12 @@ import { useBoardStore } from '../../boards/store/boards.store';
 import type { BoardWithColumns } from '../../boards/types/board.types';
 import { organizationApi } from '../../organizations/api/organization.api';
 import type { OrganizationDetails } from '../../organizations/types/organization.types';
+import { useOrganizationStore } from '../../organizations/store/organization.store';
+import { useTaskStore } from '../../tasks/store/tasks.store';
 import { projectApi } from '../api/project.api';
 import { ProjectMembersSection } from '../components/ProjectMembersSection';
 import { ProjectSettingsSection } from '../components/ProjectSettingsSection';
-import type { Project } from '../types/project.types';
+import type { Project, ProjectMember } from '../types/project.types';
 
 const MAX_PINNED_BOARD_TABS = 3;
 
@@ -26,7 +28,10 @@ function formatDate(value: string | null): string {
 type ProjectSectionTab = 'Board' | 'Members' | 'Settings';
 
 export function ProjectDetailsPage() {
-  const { organizationId, projectId } = useParams<{ organizationId: string; projectId: string }>();
+  const params = useParams<{ organizationId?: string; projectId: string }>();
+  const projectId = params.projectId;
+  const organizationIdFromRoute = params.organizationId;
+  const isPersonalRoute = !organizationIdFromRoute;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const preferredBoardId = searchParams.get('boardId') ?? undefined;
@@ -34,17 +39,30 @@ export function ProjectDetailsPage() {
   preferredBoardIdRef.current = preferredBoardId;
   const token = useAuthStore((s) => s.accessToken);
 
+  // For personal route, get personalWorkspace from store
+  const {
+    personalWorkspace,
+    loading: workspacesLoading,
+    error: workspacesError,
+    workspacesFetchedAt,
+    fetchWorkspaces,
+  } = useOrganizationStore();
+
   const {
     boards,
     currentBoard,
     creating: boardCreating,
     fetchBoards,
+    hydrateBoards,
     createBoard,
     setCurrentBoard,
   } = useBoardStore();
+  const hydrateBoardWorkspace = useTaskStore((s) => s.hydrateBoardWorkspace);
 
   const [project, setProject] = useState<Project | null>(null);
   const [organization, setOrganization] = useState<OrganizationDetails | null>(null);
+  const [preloadedBoardId, setPreloadedBoardId] = useState<string | null>(null);
+  const [preloadedMembers, setPreloadedMembers] = useState<ProjectMember[] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<ProjectSectionTab>('Board');
@@ -87,32 +105,114 @@ export function ProjectDetailsPage() {
     };
   }, [boardsMenuOpen]);
 
+  const personalWorkspaceId = personalWorkspace?.id;
+
   useEffect(() => {
-    if (!organizationId || !projectId) return;
+    if (!isPersonalRoute || personalWorkspaceId || workspacesLoading || workspacesFetchedAt !== null) {
+      return;
+    }
+    void fetchWorkspaces();
+  }, [isPersonalRoute, personalWorkspaceId, workspacesLoading, workspacesFetchedAt, fetchWorkspaces]);
+
+  const canUseCombinedLoad = typeof projectApi.getWorkspace === 'function';
+  const legacyOrgIdForEffect = canUseCombinedLoad
+    ? null
+    : (organizationIdFromRoute ?? personalWorkspaceId ?? null);
+  const legacyWorkspacesPending = canUseCombinedLoad
+    ? false
+    : workspacesLoading;
+  const legacyWorkspacesError = canUseCombinedLoad ? null : workspacesError;
+  const legacyWorkspacesFetchedAt = canUseCombinedLoad ? null : workspacesFetchedAt;
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    if (!canUseCombinedLoad && isPersonalRoute && !personalWorkspaceId) {
+      if (!legacyWorkspacesPending && (legacyWorkspacesFetchedAt !== null || legacyWorkspacesError)) {
+        setError(legacyWorkspacesError ?? 'Personal workspace not found');
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (!canUseCombinedLoad && !legacyOrgIdForEffect) return;
+
     let cancelled = false;
     setLoading(true);
     setError(null);
-    void (async () => {
-      try {
-        const [projectRes, orgRes] = await Promise.all([
-          projectApi.getById(organizationId, projectId, token),
-          organizationApi.getById(organizationId, token).catch(() => null),
-        ]);
-        if (cancelled) return;
-        setProject(projectRes);
-        setOrganization(orgRes);
-      } catch (err) {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load project');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    void fetchBoards(projectId, preferredBoardIdRef.current);
+    setPreloadedBoardId(null);
+    setPreloadedMembers(undefined);
+
+    if (canUseCombinedLoad) {
+      void (async () => {
+        try {
+          const workspace = await projectApi.getWorkspace(
+            projectId,
+            preferredBoardIdRef.current,
+            token,
+          );
+          if (cancelled) return;
+          setProject(workspace.project);
+          setOrganization(workspace.organization);
+          hydrateBoards(
+            projectId,
+            workspace.boards,
+            workspace.selectedBoardId ?? preferredBoardIdRef.current,
+          );
+          if (workspace.selectedBoardId) {
+            hydrateBoardWorkspace(
+              projectId,
+              workspace.selectedBoardId,
+              workspace.tasks,
+              workspace.labels,
+            );
+          }
+          setPreloadedBoardId(workspace.selectedBoardId);
+          setPreloadedMembers(workspace.members);
+        } catch (err) {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : 'Failed to load project');
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+    } else {
+      void (async () => {
+        try {
+          const [projectRes, orgRes] = await Promise.all([
+            projectApi.getById(legacyOrgIdForEffect!, projectId, token),
+            organizationApi.getById(legacyOrgIdForEffect!, token).catch(() => null),
+          ]);
+          if (cancelled) return;
+          setProject(projectRes);
+          setOrganization(orgRes);
+        } catch (err) {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : 'Failed to load project');
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      void fetchBoards(projectId, preferredBoardIdRef.current);
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [organizationId, projectId, token, fetchBoards]);
+  }, [
+    projectId,
+    canUseCombinedLoad,
+    isPersonalRoute,
+    legacyOrgIdForEffect,
+    legacyWorkspacesPending,
+    legacyWorkspacesError,
+    legacyWorkspacesFetchedAt,
+    personalWorkspaceId,
+    token,
+    fetchBoards,
+    hydrateBoards,
+    hydrateBoardWorkspace,
+  ]);
 
   const activeBoard = currentBoard ?? boards[0] ?? null;
 
@@ -146,13 +246,22 @@ export function ProjectDetailsPage() {
 
   if (loading) return <ProjectDetailsSkeleton />;
 
-  if (error || !project || !organizationId || !projectId) {
+  if (error || !project || !projectId) {
+    const fallbackOrgId = organizationIdFromRoute ?? personalWorkspaceId;
     return (
       <div style={{ padding: 24, display: 'grid', gap: 12 }}>
         <div style={{ color: '#B91C1C' }}>{error ?? 'Project not found'}</div>
         <button
           className="btn-ghost"
-          onClick={() => navigate(organizationId ? `/organizations/${organizationId}` : '/board')}
+          onClick={() =>
+            navigate(
+              isPersonalRoute
+                ? '/personal/projects'
+                : fallbackOrgId
+                  ? `/organizations/${fallbackOrgId}`
+                  : '/board',
+            )
+          }
           style={{ width: 'fit-content', minHeight: 38, padding: '0 14px' }}
         >
           Back
@@ -161,23 +270,30 @@ export function ProjectDetailsPage() {
     );
   }
 
+  // Compute the effective organizationId for navigation
+  const effectiveOrgId = organizationIdFromRoute ?? personalWorkspaceId ?? project.organizationId;
+
   const hasOverflowBoards = boards.length > MAX_PINNED_BOARD_TABS;
+
+  const workspaceName = isPersonalRoute ? (personalWorkspace?.name ?? 'My Space') : (organization?.name ?? 'Organization');
+  const backRoute = isPersonalRoute ? '/personal/projects' : `/organizations/${effectiveOrgId}`;
+  const backLabel = isPersonalRoute ? '← Back to personal projects' : '← Back to organization';
 
   return (
     <div style={{ padding: 24, maxWidth: 1200, display: 'grid', gap: 20 }}>
       <button
         className="btn-ghost"
-        onClick={() => navigate(`/organizations/${organizationId}`)}
+        onClick={() => navigate(backRoute)}
         style={{ width: 'fit-content', minHeight: 36, padding: '0 12px' }}
       >
-        ← Back to organization
+        {backLabel}
       </button>
 
       <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>
-              {organization?.name ?? 'Organization'} / Project
+              {workspaceName} / Project
             </div>
             <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#1B1D2A' }}>{project.name}</h1>
           </div>
@@ -360,7 +476,13 @@ export function ProjectDetailsPage() {
         <button
           type="button"
           className="chip"
-          onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}/tasks`)}
+          onClick={() =>
+            navigate(
+              isPersonalRoute
+                ? `/personal/projects/${projectId}/tasks`
+                : `/organizations/${effectiveOrgId}/projects/${projectId}/tasks`,
+            )
+          }
         >
           My Tasks
         </button>
@@ -369,7 +491,12 @@ export function ProjectDetailsPage() {
           <button
             key={t}
             className={`chip ${tab === t ? 'on' : ''}`}
-            onClick={() => setTab(t)}
+            onClick={() => {
+              if (t === 'Members') {
+                setPreloadedMembers(undefined);
+              }
+              setTab(t);
+            }}
             type="button"
           >
             {t}
@@ -380,30 +507,37 @@ export function ProjectDetailsPage() {
       <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
         {tab === 'Board' && (
           <BoardPage
-            organizationId={organizationId}
+            organizationId={effectiveOrgId}
             projectId={projectId}
+            isPersonal={isPersonalRoute}
             embeddedTabs
+            preloadedBoardId={preloadedBoardId}
+            preloadedMembers={preloadedMembers}
           />
         )}
         {tab === 'Members' && (
           <ProjectMembersSection
             projectId={projectId}
-            organizationId={organizationId}
-            workspaceType={organization?.workspaceType}
+            organizationId={effectiveOrgId}
+            workspaceType={organization?.workspaceType ?? project.workspaceType}
             organizationRole={organization?.role}
           />
         )}
         {tab === 'Settings' && (
           <ProjectSettingsSection
             project={project}
-            organizationId={organizationId}
-            canManage={organization?.role === 'Owner' || organization?.role === 'Admin'}
+            organizationId={effectiveOrgId}
+            canManage={
+              organization?.role === 'Owner' ||
+              organization?.role === 'Admin' ||
+              (isPersonalRoute && (!organization || organization.workspaceType === 'PERSONAL'))
+            }
             onUpdated={(updated) => setProject(updated)}
             onDeleted={() =>
               navigate(
-                organization?.workspaceType === 'PERSONAL'
+                isPersonalRoute
                   ? '/personal/projects'
-                  : `/organizations/${organizationId}`,
+                  : `/organizations/${effectiveOrgId}`,
                 { replace: true },
               )
             }

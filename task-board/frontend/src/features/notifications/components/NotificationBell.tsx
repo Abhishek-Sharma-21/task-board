@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, BellOff, CheckCheck, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { Pagination } from '../../../components/ui/Pagination';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useNotificationsStore } from '../store/notifications.store';
 
@@ -23,6 +24,8 @@ export function NotificationBell() {
   const {
     items,
     unreadCount,
+    pagination,
+    loading,
     ablyConnected,
     preferences,
     fetchNotifications,
@@ -259,6 +262,19 @@ export function NotificationBell() {
               ))
             )}
           </div>
+
+          {pagination.totalPages > 1 && (
+            <div style={{ padding: '8px 12px', borderTop: '1px solid #F3F2EE', background: '#fff' }}>
+              <Pagination
+                compact
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                pageSize={pagination.limit}
+                disabled={loading}
+                onPageChange={(nextPage) => void fetchNotifications(nextPage, pagination.limit)}
+              />
+            </div>
+          )}
 
           <div style={{ padding: '10px 14px', background: '#FAFAF8', borderTop: '1px solid #E7E5DF' }}>
             <button

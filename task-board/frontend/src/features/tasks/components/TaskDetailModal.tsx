@@ -5,7 +5,16 @@ import type { BoardColumn } from '../../boards/types/board.types';
 import type { ProjectMember } from '../../projects/types/project.types';
 import { useTaskStore } from '../store/tasks.store';
 import type { Task, TaskLabel, TaskPriority } from '../types/task.types';
-import { COLOR_SWATCHES, formatShortDate, getAvatarColor, getInitials, toDateInputValue } from './task-ui.utils';
+import {
+  COLOR_SWATCHES,
+  calculateDurationDays,
+  daysToEstimateMinutes,
+  estimateMinutesToDays,
+  formatShortDate,
+  getAvatarColor,
+  getInitials,
+  toDateInputValue,
+} from './task-ui.utils';
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -19,7 +28,18 @@ interface TaskDetailModalProps {
   members: ProjectMember[];
 }
 
-/** Rich task inspector modal for editing fields, assignees, labels, dependencies, and subtasks. */
+interface PendingNewLabel {
+  id: string;
+  name: string;
+  color: string;
+}
+
+interface PendingSubtask {
+  tempId: string;
+  title: string;
+}
+
+/** Rich task inspector modal that stages field, assignee, label, dependency, and subtask edits until Save changes is clicked. */
 export function TaskDetailModal({
   task,
   onClose,
@@ -54,13 +74,22 @@ export function TaskDetailModal({
   const [priority, setPriority] = useState<TaskPriority>('Medium');
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [estimateMinutes, setEstimateMinutes] = useState('');
+  const [estimateDays, setEstimateDays] = useState('');
+  const [manualEstimate, setManualEstimate] = useState(false);
+  const [draftAssigneeIds, setDraftAssigneeIds] = useState<string[]>([]);
+  const [draftLabelIds, setDraftLabelIds] = useState<string[]>([]);
+  const [pendingNewLabels, setPendingNewLabels] = useState<PendingNewLabel[]>([]);
+  const [draftDependencyIds, setDraftDependencyIds] = useState<string[]>([]);
+  const [pendingSubtasks, setPendingSubtasks] = useState<PendingSubtask[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedDependencyId, setSelectedDependencyId] = useState('');
   const [subtaskTitle, setSubtaskTitle] = useState('');
   const [newLabelName, setNewLabelName] = useState('');
   const [newLabelColor, setNewLabelColor] = useState(COLOR_SWATCHES[0]);
+  const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  const taskId = task?.id ?? null;
 
   useEffect(() => {
     if (!task) return;
@@ -70,99 +99,237 @@ export function TaskDetailModal({
     setPriority(task.priority);
     setStartDate(toDateInputValue(task.startDate));
     setDueDate(toDateInputValue(task.dueDate));
-    setEstimateMinutes(task.estimateMinutes != null ? String(task.estimateMinutes) : '');
+    setEstimateDays(estimateMinutesToDays(task.estimateMinutes));
+    setManualEstimate(false);
+    setDraftAssigneeIds(task.assignees.map((a) => a.id));
+    setDraftLabelIds(task.labels.map((l) => l.id));
+    setPendingNewLabels([]);
+    setDraftDependencyIds(task.dependencies.map((d) => d.dependsOnTaskId));
+    setPendingSubtasks([]);
     setConfirmDelete(false);
     setSelectedDependencyId('');
     setSubtaskTitle('');
     setNewLabelName('');
     setNewLabelColor(COLOR_SWATCHES[0]);
+    setSaving(false);
     setSavedNotice(false);
-  }, [task]);
+    // Reset local draft only when switching to a different task (or opening from closed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId]);
 
   if (!task) return null;
 
-  const assignedIds = new Set(task.assignees.map((a) => a.id));
+  const assignedIds = new Set(draftAssigneeIds);
+  const memberByUserId = new Map(members.map((m) => [m.userId, m.user]));
+  const existingAssigneeById = new Map(task.assignees.map((a) => [a.id, a]));
+  const draftAssignees = draftAssigneeIds
+    .map((id) => existingAssigneeById.get(id) ?? memberByUserId.get(id) ?? null)
+    .filter((u): u is { id: string; name: string; email: string } => Boolean(u));
   const unassignedMembers = members.filter((m) => !assignedIds.has(m.userId));
-  const assignedLabelIds = new Set(task.labels.map((l) => l.id));
-  const existingDependencyIds = new Set(task.dependencies.map((d) => d.dependsOnTaskId));
+
+  const assignedLabelIds = new Set(draftLabelIds);
+  const displayedLabels: TaskLabel[] = [
+    ...labels,
+    ...pendingNewLabels.map((nl) => ({
+      id: nl.id,
+      name: nl.name,
+      color: nl.color,
+    })),
+  ];
+
+  const existingDependencyIds = new Set(draftDependencyIds);
   const availableDependencies = allTasks.filter(
     (t) => t.id !== task.id && !existingDependencyIds.has(t.id),
   );
   const taskMap = new Map(allTasks.map((t) => [t.id, t]));
   const parentTask = task.parentTaskId ? taskMap.get(task.parentTaskId) : null;
 
+  const origStart = toDateInputValue(task.startDate);
+  const origDue = toDateInputValue(task.dueDate);
+  const origEstimateDays = estimateMinutesToDays(task.estimateMinutes);
+  const estimateChanged = estimateDays.trim() !== origEstimateDays;
+  const invalidDateRange = Boolean(startDate && dueDate && dueDate < startDate);
+  const coreFieldsChanged =
+    title.trim() !== task.title ||
+    (description.trim() || null) !== (task.description ?? null) ||
+    priority !== task.priority ||
+    startDate !== origStart ||
+    dueDate !== origDue ||
+    estimateChanged;
+  const columnChanged = Boolean(boardColumnId && boardColumnId !== task.boardColumnId);
+
+  const applyDateChange = (nextStart: string, nextDue: string) => {
+    setStartDate(nextStart);
+    setDueDate(nextDue);
+    if (!manualEstimate) {
+      const calculatedDays = calculateDurationDays(nextStart, nextDue);
+      setEstimateDays(calculatedDays != null ? String(calculatedDays) : '');
+    }
+  };
+
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || saving || invalidDateRange) return;
 
-    const parsedEstimate = estimateMinutes.trim() ? Number(estimateMinutes) : null;
-    if (boardColumnId && boardColumnId !== task.boardColumnId) {
-      await moveTask(projectId, boardId, task.id, { boardColumnId });
-    }
-    const updated = await updateTask(projectId, boardId, task.id, {
-      title: title.trim(),
-      description: description.trim() || null,
-      priority,
-      startDate: startDate || null,
-      dueDate: dueDate || null,
-      estimateMinutes:
-        parsedEstimate !== null && !Number.isNaN(parsedEstimate) && parsedEstimate >= 0
-          ? parsedEstimate
-          : null,
-    });
-    if (updated) {
+    setSaving(true);
+    setSavedNotice(false);
+    try {
+      const targetBoardColumnId = boardColumnId || task.boardColumnId;
+      if (columnChanged) {
+        const moved = await moveTask(projectId, boardId, task.id, {
+          boardColumnId: targetBoardColumnId,
+        });
+        if (!moved) return;
+      }
+
+      if (coreFieldsChanged) {
+        const nextEstimateMinutes = estimateChanged
+          ? daysToEstimateMinutes(estimateDays)
+          : (task.estimateMinutes ?? null);
+        const updated = await updateTask(projectId, boardId, task.id, {
+          title: title.trim(),
+          description: description.trim() || null,
+          priority,
+          startDate: startDate || null,
+          dueDate: dueDate || null,
+          estimateMinutes: nextEstimateMinutes,
+        });
+        if (!updated) return;
+      }
+
+      const origAssigneeIds = new Set(task.assignees.map((a) => a.id));
+      const nextAssigneeIds = new Set(draftAssigneeIds);
+      const addedAssigneeIds = draftAssigneeIds.filter((id) => !origAssigneeIds.has(id));
+      const removedAssigneeIds = task.assignees
+        .map((a) => a.id)
+        .filter((id) => !nextAssigneeIds.has(id));
+
+      if (addedAssigneeIds.length > 0) {
+        const res = await assignTask(projectId, boardId, task.id, {
+          assignees: addedAssigneeIds.map((userId) => ({ userId })),
+        });
+        if (!res) return;
+      }
+      for (const userId of removedAssigneeIds) {
+        const res = await unassignTask(projectId, boardId, task.id, userId);
+        if (!res) return;
+      }
+
+      // Create any newly staged labels that are still selected, mapping tempId -> realId
+      const tempToRealLabelId = new Map<string, string>();
+      const pendingById = new Map(pendingNewLabels.map((nl) => [nl.id, nl]));
+      for (const id of draftLabelIds) {
+        const pending = pendingById.get(id);
+        if (!pending) continue;
+        const created = await createLabel(projectId, boardId, {
+          name: pending.name,
+          color: pending.color,
+        });
+        if (!created) return;
+        tempToRealLabelId.set(pending.id, created.id);
+      }
+
+      const resolvedDraftLabelIds = draftLabelIds.map(
+        (id) => tempToRealLabelId.get(id) ?? id,
+      );
+      const origLabelIds = new Set(task.labels.map((l) => l.id));
+      const nextLabelIds = new Set(resolvedDraftLabelIds);
+      const addedLabelIds = resolvedDraftLabelIds.filter((id) => !origLabelIds.has(id));
+      const removedLabelIds = task.labels
+        .map((l) => l.id)
+        .filter((id) => !nextLabelIds.has(id));
+
+      if (addedLabelIds.length > 0) {
+        const res = await assignLabels(projectId, boardId, task.id, { labelIds: addedLabelIds });
+        if (!res) return;
+      }
+      for (const labelId of removedLabelIds) {
+        const res = await unassignLabel(projectId, boardId, task.id, labelId);
+        if (!res) return;
+      }
+
+      const origDepIds = new Set(task.dependencies.map((d) => d.dependsOnTaskId));
+      const nextDepIds = new Set(draftDependencyIds);
+      const addedDepIds = draftDependencyIds.filter((id) => !origDepIds.has(id));
+      const removedDepIds = task.dependencies
+        .map((d) => d.dependsOnTaskId)
+        .filter((id) => !nextDepIds.has(id));
+
+      for (const dependsOnTaskId of addedDepIds) {
+        const res = await addDependency(projectId, boardId, task.id, { dependsOnTaskId });
+        if (!res) return;
+      }
+      for (const dependsOnTaskId of removedDepIds) {
+        const res = await removeDependency(projectId, boardId, task.id, dependsOnTaskId);
+        if (!res) return;
+      }
+
+      for (const sub of pendingSubtasks) {
+        const created = await createTask(projectId, boardId, {
+          title: sub.title,
+          boardColumnId: targetBoardColumnId,
+          parentTaskId: task.id,
+          priority: 'Medium',
+        });
+        if (!created) return;
+      }
+
+      setDraftLabelIds(resolvedDraftLabelIds);
+      setPendingNewLabels([]);
+      setPendingSubtasks([]);
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 2000);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleToggleLabel = async (labelId: string) => {
-    if (assignedLabelIds.has(labelId)) {
-      await unassignLabel(projectId, boardId, task.id, labelId);
-    } else {
-      await assignLabels(projectId, boardId, task.id, { labelIds: [labelId] });
-    }
+  const handleToggleLabel = (labelId: string) => {
+    setDraftLabelIds((prev) =>
+      prev.includes(labelId) ? prev.filter((id) => id !== labelId) : [...prev, labelId],
+    );
   };
 
-  const handleQuickCreateLabel = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleQuickCreateLabel = () => {
     const trimmed = newLabelName.trim();
     if (!trimmed) return;
-    const created = await createLabel(projectId, boardId, {
-      name: trimmed,
-      color: newLabelColor,
-    });
-    if (created) {
-      setNewLabelName('');
-      await assignLabels(projectId, boardId, task.id, { labelIds: [created.id] });
-    }
+    const tempId = `pending-label-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPendingNewLabels((prev) => [...prev, { id: tempId, name: trimmed, color: newLabelColor }]);
+    setDraftLabelIds((prev) => [...prev, tempId]);
+    setNewLabelName('');
   };
 
-  const handleAddAssignee = async (userId: string) => {
+  const handleAddAssignee = (userId: string) => {
     if (!userId) return;
-    await assignTask(projectId, boardId, task.id, { assignees: [{ userId }] });
+    setDraftAssigneeIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
   };
 
-  const handleAddDependency = async () => {
+  const handleRemoveAssignee = (userId: string) => {
+    setDraftAssigneeIds((prev) => prev.filter((id) => id !== userId));
+  };
+
+  const handleAddDependency = () => {
     if (!selectedDependencyId) return;
-    await addDependency(projectId, boardId, task.id, {
-      dependsOnTaskId: selectedDependencyId,
-    });
+    setDraftDependencyIds((prev) =>
+      prev.includes(selectedDependencyId) ? prev : [...prev, selectedDependencyId],
+    );
     setSelectedDependencyId('');
   };
 
-  const handleCreateSubtask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!subtaskTitle.trim()) return;
-    const created = await createTask(projectId, boardId, {
-      title: subtaskTitle.trim(),
-      boardColumnId: task.boardColumnId,
-      parentTaskId: task.id,
-      priority: 'Medium',
-    });
-    if (created) {
-      setSubtaskTitle('');
-    }
+  const handleRemoveDependency = (dependsOnTaskId: string) => {
+    setDraftDependencyIds((prev) => prev.filter((id) => id !== dependsOnTaskId));
+  };
+
+  const handleCreateSubtask = () => {
+    const trimmed = subtaskTitle.trim();
+    if (!trimmed) return;
+    const tempId = `pending-sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPendingSubtasks((prev) => [...prev, { tempId, title: trimmed }]);
+    setSubtaskTitle('');
+  };
+
+  const handleRemovePendingSubtask = (tempId: string) => {
+    setPendingSubtasks((prev) => prev.filter((sub) => sub.tempId !== tempId));
   };
 
   const handleDelete = async () => {
@@ -172,7 +339,7 @@ export function TaskDetailModal({
 
   return (
     <Modal open={Boolean(task)} title="Task details" onClose={onClose} maxWidth={660}>
-      <div style={{ display: 'grid', gap: 20 }}>
+      <form onSubmit={handleSaveDetails} style={{ display: 'grid', gap: 20 }}>
         {/* Status strip: parent link or completed indicator */}
         {(task.completedAt || parentTask) && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -203,8 +370,8 @@ export function TaskDetailModal({
           </div>
         )}
 
-        {/* Core fields form */}
-        <form onSubmit={handleSaveDetails} style={{ display: 'grid', gap: 12 }}>
+        {/* Core fields */}
+        <div style={{ display: 'grid', gap: 12 }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="detail-title">Title</label>
             <input
@@ -261,52 +428,56 @@ export function TaskDetailModal({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label htmlFor="detail-start">Start date</label>
-              <input
-                id="detail-start"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
+          <div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-start">Start date</label>
+                <input
+                  id="detail-start"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => applyDateChange(e.target.value, dueDate)}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-due">Due date</label>
+                <input
+                  id="detail-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => applyDateChange(startDate, e.target.value)}
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="detail-est">Estimate (days)</label>
+                <input
+                  id="detail-est"
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="Auto or days"
+                  value={estimateDays}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEstimateDays(nextVal);
+                    setManualEstimate(nextVal.trim().length > 0);
+                  }}
+                />
+              </div>
             </div>
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label htmlFor="detail-due">Due date</label>
-              <input
-                id="detail-due"
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-              />
-            </div>
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label htmlFor="detail-est">Estimate (min)</label>
-              <input
-                id="detail-est"
-                type="number"
-                min={0}
-                step={15}
-                value={estimateMinutes}
-                onChange={(e) => setEstimateMinutes(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
-            {savedNotice && (
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#047857' }}>Saved</span>
+            {invalidDateRange ? (
+              <p className="field-error" style={{ marginTop: 6 }}>
+                Due date must be on or after the start date.
+              </p>
+            ) : (
+              <p style={{ marginTop: 6, marginBottom: 0, fontSize: 12, color: 'var(--color-text-muted)' }}>
+                {startDate && dueDate
+                  ? 'Calculated automatically from Start & Due dates (you can override in days).'
+                  : 'No due date set — enter Estimate (days) manually or leave blank.'}
+              </p>
             )}
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={updating || !title.trim()}
-              style={{ minHeight: 38, padding: '0 16px', fontSize: 13 }}
-            >
-              {updating ? 'Saving…' : 'Save changes'}
-            </button>
           </div>
-        </form>
+        </div>
 
         {/* Assignees */}
         <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 10 }}>
@@ -318,7 +489,7 @@ export function TaskDetailModal({
               <select
                 aria-label="Add assignee"
                 value=""
-                onChange={(e) => void handleAddAssignee(e.target.value)}
+                onChange={(e) => handleAddAssignee(e.target.value)}
                 style={{
                   border: '1px solid #DDDBD3',
                   borderRadius: 8,
@@ -340,11 +511,11 @@ export function TaskDetailModal({
               </span>
             )}
           </div>
-          {task.assignees.length === 0 ? (
+          {draftAssignees.length === 0 ? (
             <div className="muted">No assignees yet.</div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {task.assignees.map((assignee) => (
+              {draftAssignees.map((assignee) => (
                 <span
                   key={assignee.id}
                   style={{
@@ -379,7 +550,7 @@ export function TaskDetailModal({
                   <button
                     type="button"
                     aria-label={`Unassign ${assignee.name}`}
-                    onClick={() => void unassignTask(projectId, boardId, task.id, assignee.id)}
+                    onClick={() => handleRemoveAssignee(assignee.id)}
                     style={{ border: 0, background: 'none', color: '#6A6E85', padding: 0, display: 'inline-flex' }}
                   >
                     <X size={13} />
@@ -395,19 +566,19 @@ export function TaskDetailModal({
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
             <Tag size={14} /> Labels
           </span>
-          {labels.length === 0 ? (
+          {displayedLabels.length === 0 ? (
             <div className="muted" style={{ fontSize: 12 }}>
               No labels defined for this project yet. Create one below to attach it:
             </div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {labels.map((label) => {
+              {displayedLabels.map((label) => {
                 const active = assignedLabelIds.has(label.id);
                 return (
                   <button
                     key={label.id}
                     type="button"
-                    onClick={() => void handleToggleLabel(label.id)}
+                    onClick={() => handleToggleLabel(label.id)}
                     style={{
                       fontSize: 12,
                       fontWeight: 600,
@@ -425,7 +596,7 @@ export function TaskDetailModal({
               })}
             </div>
           )}
-          <form onSubmit={handleQuickCreateLabel} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <input
               type="color"
               aria-label="New label color"
@@ -436,6 +607,12 @@ export function TaskDetailModal({
             <input
               value={newLabelName}
               onChange={(e) => setNewLabelName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickCreateLabel();
+                }
+              }}
               placeholder="Create & attach a label..."
               maxLength={50}
               style={{
@@ -447,21 +624,22 @@ export function TaskDetailModal({
               }}
             />
             <button
-              type="submit"
+              type="button"
               className="btn-ghost"
-              disabled={creating || !newLabelName.trim()}
+              disabled={saving || !newLabelName.trim()}
+              onClick={handleQuickCreateLabel}
               style={{ minHeight: 32, padding: '0 10px', fontSize: 12 }}
             >
               + Add
             </button>
-          </form>
+          </div>
         </div>
 
         {/* Dependencies */}
         <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
-              <Link2 size={14} /> Dependencies ({task.dependencies.length})
+              <Link2 size={14} /> Dependencies ({draftDependencyIds.length})
             </span>
             {availableDependencies.length > 0 ? (
               <div style={{ display: 'flex', gap: 6 }}>
@@ -489,7 +667,7 @@ export function TaskDetailModal({
                   type="button"
                   className="btn-ghost"
                   disabled={!selectedDependencyId}
-                  onClick={() => void handleAddDependency()}
+                  onClick={handleAddDependency}
                   style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
                 >
                   Link
@@ -503,13 +681,13 @@ export function TaskDetailModal({
               </span>
             )}
           </div>
-          {task.dependencies.length > 0 && (
+          {draftDependencyIds.length > 0 && (
             <div style={{ display: 'grid', gap: 6 }}>
-              {task.dependencies.map((dep) => {
-                const target = taskMap.get(dep.dependsOnTaskId);
+              {draftDependencyIds.map((dependsOnTaskId) => {
+                const target = taskMap.get(dependsOnTaskId);
                 return (
                   <div
-                    key={dep.id}
+                    key={dependsOnTaskId}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -521,11 +699,11 @@ export function TaskDetailModal({
                     }}
                   >
                     <span>
-                      Blocked by <strong>{target?.title ?? dep.dependsOnTaskId}</strong>
+                      Blocked by <strong>{target?.title ?? dependsOnTaskId}</strong>
                     </span>
                     <button
                       type="button"
-                      onClick={() => void removeDependency(projectId, boardId, task.id, dep.dependsOnTaskId)}
+                      onClick={() => handleRemoveDependency(dependsOnTaskId)}
                       style={{ border: 0, background: 'none', color: '#B91C1C', fontSize: 12 }}
                     >
                       Remove
@@ -540,9 +718,9 @@ export function TaskDetailModal({
         {/* Subtasks */}
         <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 8 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
-            <GitBranch size={14} /> Subtasks ({task.subtasks.length})
+            <GitBranch size={14} /> Subtasks ({task.subtasks.length + pendingSubtasks.length})
           </span>
-          {task.subtasks.length > 0 && (
+          {(task.subtasks.length > 0 || pendingSubtasks.length > 0) && (
             <div style={{ display: 'grid', gap: 4 }}>
               {task.subtasks.map((sub) => (
                 <button
@@ -566,12 +744,47 @@ export function TaskDetailModal({
                   <span className="muted" style={{ fontSize: 11 }}>{sub.priority}</span>
                 </button>
               ))}
+              {pendingSubtasks.map((sub) => (
+                <div
+                  key={sub.tempId}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px dashed #C7D2FE',
+                    background: '#F7F6FE',
+                    fontSize: 13,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span>{sub.title}</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="muted" style={{ fontSize: 11 }}>Pending</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove pending subtask ${sub.title}`}
+                      onClick={() => handleRemovePendingSubtask(sub.tempId)}
+                      style={{ border: 0, background: 'none', color: '#6A6E85', padding: 0, display: 'inline-flex' }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-          <form onSubmit={handleCreateSubtask} style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
             <input
               value={subtaskTitle}
               onChange={(e) => setSubtaskTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleCreateSubtask();
+                }
+              }}
               placeholder="Add a subtask..."
               style={{
                 flex: 1,
@@ -582,18 +795,19 @@ export function TaskDetailModal({
               }}
             />
             <button
-              type="submit"
+              type="button"
               className="btn-ghost"
-              disabled={creating || !subtaskTitle.trim()}
+              disabled={creating || saving || !subtaskTitle.trim()}
+              onClick={handleCreateSubtask}
               style={{ minHeight: 34, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
               <Plus size={14} /> Add
             </button>
-          </form>
+          </div>
         </div>
 
-        {/* Footer delete */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        {/* Footer actions */}
+        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {!confirmDelete ? (
             <button
               type="button"
@@ -642,11 +856,24 @@ export function TaskDetailModal({
               </button>
             </div>
           )}
-          <button type="button" className="btn-ghost" onClick={onClose} style={{ minHeight: 38 }}>
-            Close
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+            {savedNotice && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#047857' }}>Saved</span>
+            )}
+            <button type="button" className="btn-ghost" onClick={onClose} disabled={saving} style={{ minHeight: 38 }}>
+              Close
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={saving || updating || !title.trim() || invalidDateRange}
+              style={{ minHeight: 38, padding: '0 16px', fontSize: 13 }}
+            >
+              {saving || updating ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }

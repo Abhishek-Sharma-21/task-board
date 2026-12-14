@@ -13,6 +13,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { Pagination } from '../../../components/ui/Pagination';
 import { TasksListSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useBoardStore } from '../../boards/store/boards.store';
@@ -41,19 +42,22 @@ type TaskSortBy = 'position' | 'priority' | 'dueDate' | 'createdAt';
 export function TasksPage({
   organizationId: orgIdParam,
   projectId: projectIdParam,
+  isPersonal = false,
   myTasksOnly = true,
 }: {
   organizationId?: string;
   projectId?: string;
+  isPersonal?: boolean;
   myTasksOnly?: boolean;
 } = {}) {
-  const params = useParams<{ organizationId: string; projectId: string }>();
+  const params = useParams<{ organizationId?: string; projectId: string }>();
   const navigate = useNavigate();
 
   const currentUserId = useAuthStore((s) => s.user?.id ?? null);
   const isEmbedded = Boolean(orgIdParam && projectIdParam);
   const organizationId = (orgIdParam ?? params.organizationId) ?? '';
   const projectId = (projectIdParam ?? params.projectId) ?? '';
+  const isPersonalRoute = isPersonal || (!orgIdParam && !params.organizationId);
 
   const {
     boards,
@@ -91,6 +95,7 @@ export function TasksPage({
   const [labelFilter, setLabelFilter] = useState<string>('ALL');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL');
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [listPage, setListPage] = useState(1);
 
   // Modals
   const [createTaskColumnId, setCreateTaskColumnId] = useState<string | null>(null);
@@ -228,6 +233,32 @@ export function TasksPage({
     return map;
   }, [columns, filteredAndSortedTasks]);
 
+  const LIST_PAGE_SIZE = 10;
+  const listTotalPages = Math.max(1, Math.ceil(filteredAndSortedTasks.length / LIST_PAGE_SIZE));
+  const currentListPage = Math.min(listPage, listTotalPages);
+
+  useEffect(() => {
+    setListPage(1);
+  }, [
+    board?.id,
+    searchQuery,
+    columnFilter,
+    priorityFilter,
+    labelFilter,
+    assigneeFilter,
+    overdueOnly,
+    sortBy,
+  ]);
+
+  const paginatedListTasks = useMemo(
+    () =>
+      filteredAndSortedTasks.slice(
+        (currentListPage - 1) * LIST_PAGE_SIZE,
+        currentListPage * LIST_PAGE_SIZE,
+      ),
+    [filteredAndSortedTasks, currentListPage],
+  );
+
   const selectedTask = useMemo(
     () => tasks.find((t) => t.id === selectedTaskId) ?? null,
     [tasks, selectedTaskId],
@@ -262,9 +293,9 @@ export function TasksPage({
         <button
           type="button"
           className="btn-ghost"
-          onClick={() => navigate(`/organizations/${organizationId}`)}
+          onClick={() => navigate(isPersonalRoute ? '/personal/projects' : `/organizations/${organizationId}`)}
         >
-          Back to organization
+          {isPersonalRoute ? 'Back to personal projects' : 'Back to organization'}
         </button>
       </div>
     );
@@ -289,7 +320,13 @@ export function TasksPage({
         <button
           type="button"
           className="btn-primary"
-          onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}/board`)}
+          onClick={() =>
+            navigate(
+              isPersonalRoute
+                ? `/personal/projects/${projectId}/board`
+                : `/organizations/${organizationId}/projects/${projectId}/board`,
+            )
+          }
         >
           Go to Boards
         </button>
@@ -322,7 +359,13 @@ export function TasksPage({
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}`)}
+            onClick={() =>
+              navigate(
+                isPersonalRoute
+                  ? `/personal/projects/${projectId}`
+                  : `/organizations/${organizationId}/projects/${projectId}`,
+              )
+            }
             style={{ width: 'fit-content', minHeight: 36, padding: '0 12px', fontSize: 13 }}
           >
             &larr; Back to project
@@ -385,7 +428,13 @@ export function TasksPage({
               <button
                 type="button"
                 className="btn-ghost"
-                onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}/tasks`)}
+                onClick={() =>
+                  navigate(
+                    isPersonalRoute
+                      ? `/personal/projects/${projectId}/tasks`
+                      : `/organizations/${organizationId}/projects/${projectId}/tasks`,
+                  )
+                }
                 style={{ minHeight: 38, padding: '0 12px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <ExternalLink size={14} /> Full view
@@ -693,7 +742,7 @@ export function TasksPage({
           </div>
         ) : viewMode === 'list' ? (
           <div className="list" style={{ gap: 10 }}>
-            {filteredAndSortedTasks.map((task) => {
+            {paginatedListTasks.map((task) => {
               const col = columnMap.get(task.boardColumnId);
               const priorityMeta = PRIORITY_CONFIG[task.priority] ?? PRIORITY_CONFIG.Medium;
               const overdue = isTaskOverdue(task, col?.type);
@@ -860,6 +909,16 @@ export function TasksPage({
                 </div>
               );
             })}
+            <div style={{ paddingTop: 6 }}>
+              <Pagination
+                showWhenSinglePage
+                page={currentListPage}
+                totalPages={listTotalPages}
+                total={filteredAndSortedTasks.length}
+                pageSize={LIST_PAGE_SIZE}
+                onPageChange={setListPage}
+              />
+            </div>
           </div>
         ) : (
           <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 8, alignItems: 'stretch' }}>

@@ -8,11 +8,13 @@ import { TaskLabel } from './entities/task-label.entity.js';
 import { TaskLabelAssignment } from './entities/task-label-assignment.entity.js';
 
 import {
+  ProjectBoardWorkspaceController,
   TasksController,
   UserTasksController,
 } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
 
+import { BoardsModule } from '../boards/boards.module.js';
 import { BoardColumn } from '../boards/entities/board-column.entity.js';
 import { Board } from '../boards/entities/board.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
@@ -40,8 +42,13 @@ import { AuthModule } from '../auth/auth.module.js';
       UserEntity,
     ]),
     AuthModule,
+    BoardsModule,
   ],
-  controllers: [TasksController, UserTasksController],
+  controllers: [
+    TasksController,
+    UserTasksController,
+    ProjectBoardWorkspaceController,
+  ],
   providers: [TasksService, ProjectAccessService],
   exports: [TypeOrmModule, TasksService],
 })

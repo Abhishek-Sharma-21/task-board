@@ -80,6 +80,12 @@ interface TaskState {
   error: string | null;
   tasksCache: Record<string, CacheEntry<Task[]>>;
   labelsCache: Record<string, CacheEntry<TaskLabel[]>>;
+  hydrateBoardWorkspace: (
+    projectId: string,
+    boardId: string,
+    tasks: Task[],
+    labels: TaskLabel[],
+  ) => void;
   fetchTasks: (
     projectId: string,
     boardId: string,
@@ -236,6 +242,22 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       tasksCache: {},
       labelsCache: {},
     }),
+
+  hydrateBoardWorkspace: (projectId, boardId, tasks, labels) =>
+    set((s) => ({
+      activeBoardId: boardId,
+      tasks,
+      labels,
+      loading: false,
+      labelsLoading: false,
+      revalidating: false,
+      error: null,
+      tasksCache: updateCachedTasks(s.tasksCache, projectId, boardId, tasks),
+      labelsCache: {
+        ...s.labelsCache,
+        [projectId]: { data: labels, fetchedAt: Date.now() },
+      },
+    })),
 
   fetchTasks: async (projectId, boardId, boardColumnId, force = false) => {
     const isSameBoard = get().activeBoardId === boardId;

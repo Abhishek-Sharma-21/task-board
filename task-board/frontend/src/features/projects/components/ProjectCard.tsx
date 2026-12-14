@@ -8,6 +8,13 @@ interface ProjectCardProps {
   onDelete: (project: Project) => void;
 }
 
+function getProjectRoute(project: Project): string {
+  if (project.workspaceType === 'PERSONAL') {
+    return `/personal/projects/${project.id}`;
+  }
+  return `/organizations/${project.organizationId}/projects/${project.id}`;
+}
+
 const statusStyles: Record<ProjectStatus, { bg: string; color: string }> = {
   Planning: { bg: '#E0E7FF', color: '#3730A3' },
   Active: { bg: '#DCFCE7', color: '#166534' },
@@ -34,6 +41,7 @@ export function ProjectCard({ project, canManage, onEdit, onDelete }: ProjectCar
   const navigate = useNavigate();
   const status = statusStyles[project.status];
   const priority = priorityStyles[project.priority];
+  const projectRoute = getProjectRoute(project);
 
   return (
     <article
@@ -50,7 +58,7 @@ export function ProjectCard({ project, canManage, onEdit, onDelete }: ProjectCar
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <button
           type="button"
-          onClick={() => navigate(`/organizations/${project.organizationId}/projects/${project.id}`)}
+          onClick={() => navigate(projectRoute)}
           style={{ minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
         >
           <h3 style={{ margin: 0, fontSize: 17, lineHeight: 1.3, color: '#1B1D2A', wordBreak: 'break-word' }}>
@@ -81,7 +89,7 @@ export function ProjectCard({ project, canManage, onEdit, onDelete }: ProjectCar
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => navigate(`/organizations/${project.organizationId}/projects/${project.id}`)}
+            onClick={() => navigate(projectRoute)}
             style={{ minHeight: 34, padding: '0 12px', fontSize: 13 }}
           >
             Open

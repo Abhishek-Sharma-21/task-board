@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSummaryCacheStore } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { tasksApi } from '../api/tasks.api';
 import { AllTasksPage } from './AllTasksPage';
@@ -13,6 +14,7 @@ vi.mock('../api/tasks.api', () => ({
 
 describe('AllTasksPage (Workspace Dashboard)', () => {
   beforeEach(() => {
+    useSummaryCacheStore.getState().reset();
     useAuthStore.setState({
       user: {
         id: 'user-1',
@@ -242,5 +244,101 @@ describe('AllTasksPage (Workspace Dashboard)', () => {
     fireEvent.click(openBoardButtons[0]);
 
     expect(screen.getByText('Project Board Destination')).toBeTruthy();
+  });
+
+  it('paginates dashboard cards (page size 6) and tasks list (page size 10)', async () => {
+    const projects = Array.from({ length: 8 }, (_, idx) => ({
+      id: `proj-${idx + 1}`,
+      organizationId: 'org-1',
+      organizationName: 'Acme Studio',
+      name: `Dash Project ${idx + 1}`,
+      description: null,
+      status: 'Active' as const,
+      priority: 'Medium' as const,
+      startDate: null,
+      dueDate: null,
+      archivedAt: null,
+      boardCount: 1,
+      taskCount: 1,
+    }));
+
+    const tasks = Array.from({ length: 12 }, (_, idx) => ({
+      id: `task-${idx + 1}`,
+      projectId: 'proj-1',
+      boardId: 'board-1',
+      boardColumnId: 'col-1',
+      parentTaskId: null,
+      title: `Dash Task ${idx + 1}`,
+      description: null,
+      priority: 'Medium' as const,
+      startDate: null,
+      dueDate: null,
+      position: idx,
+      estimateMinutes: null,
+      completedAt: null,
+      createdById: 'user-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      assignees: [],
+      labels: [],
+      dependencies: [],
+      subtasks: [],
+      organizationId: 'org-1',
+      organizationName: 'Acme Studio',
+      projectName: 'Dash Project 1',
+      boardName: 'Main Board',
+      columnName: 'To Do',
+      columnType: 'TODO' as const,
+    }));
+
+    vi.mocked(tasksApi.dashboard).mockResolvedValue({
+      organizations: [
+        {
+          id: 'org-1',
+          name: 'Acme Studio',
+          description: null,
+          role: 'Owner',
+          joinedAt: '2026-01-01T00:00:00.000Z',
+          projectCount: 8,
+          boardCount: 1,
+          taskCount: 12,
+        },
+      ],
+      projects,
+      boards: [],
+      tasks,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/board']}>
+        <Routes>
+          <Route path="/board" element={<AllTasksPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Dash Project 1')).toBeTruthy();
+    });
+
+    expect(screen.getByText('Dash Project 6')).toBeTruthy();
+    expect(screen.queryByText('Dash Project 7')).toBeNull();
+    expect(screen.getByText('Showing 1–6 of 8 (Page 1 of 2)')).toBeTruthy();
+
+    expect(screen.getByText('Dash Task 1')).toBeTruthy();
+    expect(screen.getByText('Dash Task 10')).toBeTruthy();
+    expect(screen.queryByText('Dash Task 11')).toBeNull();
+    expect(screen.getByText('Showing 1–10 of 12 (Page 1 of 2)')).toBeTruthy();
+
+    const page2Buttons = screen.getAllByRole('button', { name: '2' });
+    fireEvent.click(page2Buttons[0]);
+    expect(screen.queryByText('Dash Project 1')).toBeNull();
+    expect(screen.getByText('Dash Project 7')).toBeTruthy();
+    expect(screen.getByText('Dash Project 8')).toBeTruthy();
+
+    fireEvent.click(page2Buttons[1]);
+    expect(screen.queryByText('Dash Task 1')).toBeNull();
+    expect(screen.getByText('Dash Task 11')).toBeTruthy();
+    expect(screen.getByText('Dash Task 12')).toBeTruthy();
   });
 });

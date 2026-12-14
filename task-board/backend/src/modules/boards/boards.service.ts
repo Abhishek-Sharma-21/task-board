@@ -398,9 +398,13 @@ export class BoardsService {
 
   async getBoardsByProject(projectId: string, userId: string) {
     const project = await this.resolveProjectReadAccess(projectId, userId);
+    return this.getBoardsForResolvedProject(project, userId);
+  }
 
+  /** Fetch boards and static columns for an already-authorized Project entity. */
+  async getBoardsForResolvedProject(project: Project, userId: string) {
     let boards = await this.boardRepo.find({
-      where: { projectId },
+      where: { projectId: project.id },
       order: { position: 'ASC', createdAt: 'DESC' },
     });
 

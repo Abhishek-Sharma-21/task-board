@@ -14,6 +14,12 @@ import type {
 interface NotificationsState {
   items: NotificationRecord[];
   unreadCount: number;
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
   loading: boolean;
   ablyConnected: boolean;
   ablyConfigured: boolean | null;
@@ -25,7 +31,7 @@ interface NotificationsState {
   savingOrgSettings: boolean;
   error: string | null;
 
-  fetchNotifications: () => Promise<void>;
+  fetchNotifications: (page?: number, limit?: number) => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   fetchPersonalPreferences: (organizationId?: string | null) => Promise<void>;
@@ -73,6 +79,7 @@ function teardownRealtime() {
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   items: [],
   unreadCount: 0,
+  pagination: { total: 0, page: 1, limit: 10, totalPages: 1 },
   loading: false,
   ablyConnected: false,
   ablyConfigured: null,
@@ -84,14 +91,20 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   savingOrgSettings: false,
   error: null,
 
-  fetchNotifications: async () => {
+  fetchNotifications: async (page = 1, limit = 10) => {
     if (!token()) return;
     set({ loading: true, error: null });
     try {
-      const res = await notificationsApi.list(token());
+      const res = await notificationsApi.list(token(), page, limit);
       set({
         items: res.data,
         unreadCount: res.unreadCount,
+        pagination: res.pagination ?? {
+          total: res.data.length,
+          page,
+          limit,
+          totalPages: 1,
+        },
         loading: false,
       });
     } catch (err) {
@@ -304,8 +317,20 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
         const incoming = data.notification;
         set((s) => {
           const exists = s.items.some((i) => i.id === incoming.id);
+          const nextTotal = s.pagination.total + (exists ? 0 : 1);
+          const pageLimit = s.pagination.limit || 10;
           return {
-            items: exists ? s.items : [incoming, ...s.items].slice(0, 50),
+            items:
+              s.pagination.page === 1
+                ? exists
+                  ? s.items
+                  : [incoming, ...s.items].slice(0, pageLimit)
+                : s.items,
+            pagination: {
+              ...s.pagination,
+              total: nextTotal,
+              totalPages: Math.max(1, Math.ceil(nextTotal / pageLimit)),
+            },
             unreadCount:
               typeof data.unreadCount === 'number'
                 ? data.unreadCount
@@ -332,6 +357,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     set({
       items: [],
       unreadCount: 0,
+      pagination: { total: 0, page: 1, limit: 10, totalPages: 1 },
       loading: false,
       ablyConnected: false,
       ablyConfigured: null,

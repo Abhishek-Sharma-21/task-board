@@ -35,7 +35,7 @@ export const notificationsApi = {
       headers: authHeaders(token),
     }),
 
-  list: (token?: string | null, page = 1, limit = 25) =>
+  list: (token?: string | null, page = 1, limit = 10) =>
     apiClient.get<NotificationsListResponse>(`/notifications?page=${page}&limit=${limit}`, {
       headers: authHeaders(token),
     }),

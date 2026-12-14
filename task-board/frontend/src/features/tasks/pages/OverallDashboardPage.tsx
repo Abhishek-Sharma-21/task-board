@@ -11,6 +11,7 @@ import {
   Share2,
   User,
 } from 'lucide-react';
+import { Pagination, paginateItems } from '../../../components/ui/Pagination';
 import { DashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -22,6 +23,7 @@ import {
   COLUMN_TYPE_CONFIG,
   PRIORITY_CONFIG,
   formatShortDate,
+  getTaskBoardPath,
   isTaskOverdue,
 } from '../components/task-ui.utils';
 import type { DashboardOverviewResponse, MyTaskItem } from '../types/task.types';
@@ -35,6 +37,9 @@ const EMPTY_OVERVIEW: DashboardOverviewResponse = {
 };
 
 type ActivityScope = 'ALL' | 'ORGANIZATION' | 'PERSONAL';
+
+const ORG_ACTIVITY_PAGE_SIZE = 5;
+const ACTIVITY_PAGE_SIZE = 10;
 
 function ProgressBar({ completed, total, color }: { completed: number; total: number; color: string }) {
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -68,43 +73,67 @@ export function OverallDashboardPage() {
   const setSelectedOrganizationId = useOrganizationStore((s) => s.setSelectedOrganizationId);
 
   const [overview, setOverview] = useState<DashboardOverviewResponse>(EMPTY_OVERVIEW);
-  const [sharedProjects, setSharedProjects] = useState<SharedProjectItem[]>([]);
+  const [sharedCount, setSharedCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [scope, setScope] = useState<ActivityScope>('ALL');
   const [stageFilter, setStageFilter] = useState<BoardColumnType | 'ALL'>('ALL');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const [orgPage, setOrgPage] = useState(1);
+  const [activityPage, setActivityPage] = useState(1);
+
+  useEffect(() => {
+    setActivityPage(1);
+  }, [scope, stageFilter, overdueOnly, search]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    const cacheKey = `overall-dashboard:${token ?? 'anon'}`;
-    runSummarySwr<{ dash: DashboardOverviewResponse; shared: SharedProjectItem[] }>(
+    const trimmedSearch = search.trim() || undefined;
+    const cacheKey = `overall-dashboard:${token ?? 'anon'}:${scope}:${stageFilter}:${overdueOnly}:${trimmedSearch ?? ''}:${activityPage}`;
+    runSummarySwr<{ dash: DashboardOverviewResponse; sharedTotal: number }>(
       cacheKey,
       async () => {
         const [dash, shared] = await Promise.all([
-          tasksApi.dashboard(token),
-          projectApi.listShared(token).catch(() => ({ data: [] as SharedProjectItem[] })),
+          tasksApi.dashboard(token, {
+            taskPage: activityPage,
+            taskLimit: ACTIVITY_PAGE_SIZE,
+            workspaceType: scope !== 'ALL' ? scope : undefined,
+            stageFilter: stageFilter !== 'ALL' ? stageFilter : undefined,
+            overdueOnly: overdueOnly || undefined,
+            search: trimmedSearch,
+          }),
+          projectApi
+            .listShared(token, { page: 1, limit: 1 })
+            .catch(() => ({ data: [] as SharedProjectItem[] })),
         ]);
-        return { dash, shared: shared.data };
+        const sharedTotal =
+          'pagination' in shared && shared.pagination
+            ? shared.pagination.total
+            : shared.data.length;
+        return { dash, sharedTotal };
       },
       {
         isCancelled: () => cancelled,
-        onData: ({ dash, shared }) => {
+        onData: ({ dash, sharedTotal }) => {
           setOverview(dash);
-          setSharedProjects(shared);
+          setSharedCount(sharedTotal);
+          setHasLoaded(true);
         },
         onLoadingChange: (isLoading) => setLoading(isLoading),
-        onError: (err) =>
-          setError(err instanceof Error ? err.message : 'Failed to load overall dashboard'),
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : 'Failed to load overall dashboard');
+          setHasLoaded(true);
+        },
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, scope, stageFilter, overdueOnly, search, activityPage]);
 
   const orgWorkspaces = useMemo(
     () => overview.organizations.filter((o) => o.workspaceType !== 'PERSONAL'),
@@ -133,22 +162,31 @@ export function OverallDashboardPage() {
     [overview.tasks],
   );
 
+  const orgTotal = overview.taskStats?.orgTotal ?? orgTasks.length;
   const orgCompleted = useMemo(
-    () => orgTasks.filter((t) => t.columnType === 'DONE').length,
-    [orgTasks],
+    () =>
+      overview.taskStats?.orgCompleted ??
+      orgTasks.filter((t) => t.columnType === 'DONE').length,
+    [overview.taskStats?.orgCompleted, orgTasks],
   );
+  const personalTotal = overview.taskStats?.personalTotal ?? personalTasks.length;
   const personalCompleted = useMemo(
-    () => personalTasks.filter((t) => t.columnType === 'DONE').length,
-    [personalTasks],
+    () =>
+      overview.taskStats?.personalCompleted ??
+      personalTasks.filter((t) => t.columnType === 'DONE').length,
+    [overview.taskStats?.personalCompleted, personalTasks],
   );
 
-  const totalTasks = overview.tasks.length;
-  const totalCompleted = orgCompleted + personalCompleted;
+  const totalTasks = overview.taskStats?.total ?? overview.tasks.length;
+  const totalCompleted = overview.taskStats?.completed ?? orgCompleted + personalCompleted;
   const totalOverdue = useMemo(
-    () => overview.tasks.filter((t) => isTaskOverdue(t, t.columnType)).length,
-    [overview.tasks],
+    () =>
+      overview.taskStats?.overdue ??
+      overview.tasks.filter((t) => isTaskOverdue(t, t.columnType)).length,
+    [overview.taskStats?.overdue, overview.tasks],
   );
   const totalDueSoon = useMemo(() => {
+    if (overview.taskStats) return overview.taskStats.dueSoon;
     const now = Date.now();
     const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
     return overview.tasks.filter((t) => {
@@ -156,9 +194,12 @@ export function OverallDashboardPage() {
       const due = new Date(t.dueDate).getTime();
       return due >= now && due <= now + threeDaysMs;
     }).length;
-  }, [overview.tasks]);
+  }, [overview.taskStats, overview.tasks]);
 
   const activityTasks = useMemo<MyTaskItem[]>(() => {
+    if (overview.tasksPagination) {
+      return overview.tasks;
+    }
     const q = search.trim().toLowerCase();
     return [...overview.tasks]
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
@@ -175,9 +216,34 @@ export function OverallDashboardPage() {
           t.boardName.toLowerCase().includes(q)
         );
       });
-  }, [overview.tasks, scope, stageFilter, overdueOnly, search]);
+  }, [overview.tasks, overview.tasksPagination, scope, stageFilter, overdueOnly, search]);
 
-  if (loading) {
+  const orgPaged = useMemo(
+    () =>
+      overview.organizationsPagination
+        ? {
+            items: orgWorkspaces,
+            page: overview.organizationsPagination.page,
+            totalPages: overview.organizationsPagination.totalPages,
+            total: overview.organizationsPagination.total,
+          }
+        : paginateItems(orgWorkspaces, orgPage, ORG_ACTIVITY_PAGE_SIZE),
+    [orgWorkspaces, orgPage, overview.organizationsPagination],
+  );
+  const activityPaged = useMemo(
+    () =>
+      overview.tasksPagination
+        ? {
+            items: activityTasks,
+            page: overview.tasksPagination.page,
+            totalPages: overview.tasksPagination.totalPages,
+            total: overview.tasksPagination.total,
+          }
+        : paginateItems(activityTasks, activityPage, ACTIVITY_PAGE_SIZE),
+    [activityTasks, activityPage, overview.tasksPagination],
+  );
+
+  if (loading && !hasLoaded) {
     return <DashboardSkeleton />;
   }
 
@@ -228,10 +294,10 @@ export function OverallDashboardPage() {
         <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Total Projects</div>
           <div style={{ fontSize: 26, fontWeight: 700 }}>
-            {orgProjects.length + personalProjects.length + sharedProjects.length}
+            {orgProjects.length + personalProjects.length + sharedCount}
           </div>
           <div style={{ fontSize: 12, color: '#6A6E85' }}>
-            {orgProjects.length} org · {personalProjects.length} private · {sharedProjects.length} shared
+            {orgProjects.length} org · {personalProjects.length} private · {sharedCount} shared
           </div>
         </div>
         <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
@@ -271,10 +337,10 @@ export function OverallDashboardPage() {
               <Building2 size={18} color="#4F46E5" />
               Organization Activity
             </div>
-            <span className="pill">{orgWorkspaces.length} joined</span>
+            <span className="pill">{orgPaged.total} joined</span>
           </div>
 
-          <ProgressBar completed={orgCompleted} total={orgTasks.length} color="#4F46E5" />
+          <ProgressBar completed={orgCompleted} total={orgTotal} color="#4F46E5" />
 
           {orgWorkspaces.length === 0 ? (
             <div style={{ fontSize: 13, color: '#6A6E85', padding: '8px 0' }}>
@@ -282,7 +348,7 @@ export function OverallDashboardPage() {
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 8 }}>
-              {orgWorkspaces.map((org) => (
+              {orgPaged.items.map((org) => (
                 <button
                   key={org.id}
                   type="button"
@@ -311,6 +377,15 @@ export function OverallDashboardPage() {
                   <span className="pill">{org.role}</span>
                 </button>
               ))}
+              <Pagination
+                compact
+                showWhenSinglePage
+                page={orgPaged.page}
+                totalPages={orgPaged.totalPages}
+                total={orgPaged.total}
+                pageSize={ORG_ACTIVITY_PAGE_SIZE}
+                onPageChange={setOrgPage}
+              />
             </div>
           )}
         </section>
@@ -327,7 +402,7 @@ export function OverallDashboardPage() {
             </span>
           </div>
 
-          <ProgressBar completed={personalCompleted} total={personalTasks.length} color="#0D9488" />
+          <ProgressBar completed={personalCompleted} total={personalTotal} color="#0D9488" />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
             <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
@@ -336,11 +411,11 @@ export function OverallDashboardPage() {
             </div>
             <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
               <div style={{ fontSize: 11, color: '#6A6E85', fontWeight: 600 }}>Private Tasks</div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{personalTasks.length}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{personalTotal}</div>
             </div>
             <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
               <div style={{ fontSize: 11, color: '#6A6E85', fontWeight: 600 }}>Shared With Me</div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{sharedProjects.length}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{sharedCount}</div>
             </div>
           </div>
 
@@ -353,7 +428,7 @@ export function OverallDashboardPage() {
             </Link>
             <Link to="/shared-with-me" className="chip" style={{ textDecoration: 'none' }}>
               <Share2 size={13} />
-              Shared ({sharedProjects.length})
+              Shared ({sharedCount})
             </Link>
           </div>
         </section>
@@ -365,7 +440,7 @@ export function OverallDashboardPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <CheckCircle2 size={18} color="#4F46E5" />
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-              All Workspace Activity ({activityTasks.length})
+              All Workspace Activity ({activityPaged.total})
             </h2>
           </div>
 
@@ -398,14 +473,14 @@ export function OverallDashboardPage() {
               className={`chip ${scope === 'ORGANIZATION' ? 'on' : ''}`}
               onClick={() => setScope('ORGANIZATION')}
             >
-              Organization ({orgTasks.length})
+              Organization ({orgTotal})
             </button>
             <button
               type="button"
               className={`chip ${scope === 'PERSONAL' ? 'on' : ''}`}
               onClick={() => setScope('PERSONAL')}
             >
-              Personal ({personalTasks.length})
+              Personal ({personalTotal})
             </button>
 
             <select
@@ -432,14 +507,14 @@ export function OverallDashboardPage() {
           </div>
         </div>
 
-        {activityTasks.length === 0 ? (
+        {activityPaged.total === 0 ? (
           <div style={{ padding: '16px 0', color: '#6A6E85', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Clock size={16} />
             No tasks match the selected activity filters.
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 8 }}>
-            {activityTasks.map((task) => {
+            {activityPaged.items.map((task) => {
               const priority = PRIORITY_CONFIG[task.priority];
               const column = COLUMN_TYPE_CONFIG[task.columnType];
               const isPersonal = task.workspaceType === 'PERSONAL';
@@ -448,11 +523,7 @@ export function OverallDashboardPage() {
                 <button
                   key={task.id}
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      `/organizations/${task.organizationId}/projects/${task.projectId}/board?boardId=${task.boardId}`,
-                    )
-                  }
+                  onClick={() => navigate(getTaskBoardPath(task))}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -522,6 +593,16 @@ export function OverallDashboardPage() {
                 </button>
               );
             })}
+            <div style={{ paddingTop: 6 }}>
+              <Pagination
+                showWhenSinglePage
+                page={activityPaged.page}
+                totalPages={activityPaged.totalPages}
+                total={activityPaged.total}
+                pageSize={ACTIVITY_PAGE_SIZE}
+                onPageChange={setActivityPage}
+              />
+            </div>
           </div>
         )}
       </section>

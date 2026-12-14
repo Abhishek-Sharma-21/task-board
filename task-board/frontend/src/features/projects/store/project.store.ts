@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { WorkspaceType } from '../../organizations/types/organization.types';
 import {
   dedupeInflight,
   invalidateRecordByPrefix,
@@ -58,8 +59,8 @@ interface ProjectState {
   projectsCache: Record<string, CacheEntry<ProjectsListSnapshot>>;
   projectDetailCache: Record<string, CacheEntry<Project>>;
   membersCache: Record<string, CacheEntry<ProjectMembersSnapshot>>;
-  fetchProjects: (organizationId: string, query?: ProjectQuery, force?: boolean) => Promise<void>;
-  fetchProjectById: (organizationId: string, projectId: string, force?: boolean) => Promise<Project | null>;
+  fetchProjects: (organizationId: string, query?: ProjectQuery, force?: boolean, workspaceType?: WorkspaceType) => Promise<void>;
+  fetchProjectById: (organizationId: string, projectId: string, force?: boolean, workspaceType?: WorkspaceType) => Promise<Project | null>;
   createProject: (organizationId: string, input: CreateProjectInput) => Promise<Project | null>;
   updateProject: (organizationId: string, projectId: string, input: UpdateProjectInput) => Promise<Project | null>;
   deleteProject: (organizationId: string, projectId: string) => Promise<boolean>;
@@ -84,16 +85,16 @@ function message(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback;
 }
 
-const defaultQuery: ProjectQuery = { page: 1, limit: 12 };
-const defaultMembersQuery: ProjectMemberQuery = { page: 1, limit: 20 };
+const defaultQuery: ProjectQuery = { page: 1, limit: 10 };
+const defaultMembersQuery: ProjectMemberQuery = { page: 1, limit: 10 };
 const inflightRequests = new Map<string, Promise<unknown>>();
 
 function buildProjectsKey(organizationId: string, query: ProjectQuery): string {
-  return `${organizationId}::p=${query.page ?? 1}::l=${query.limit ?? 12}::s=${query.status ?? ''}::pr=${query.priority ?? ''}::q=${(query.search ?? '').trim()}`;
+  return `${organizationId}::p=${query.page ?? 1}::l=${query.limit ?? 10}::s=${query.status ?? ''}::pr=${query.priority ?? ''}::q=${(query.search ?? '').trim()}`;
 }
 
 function buildMembersKey(projectId: string, query: ProjectMemberQuery): string {
-  return `${projectId}::p=${query.page ?? 1}::l=${query.limit ?? 20}::q=${(query.search ?? '').trim()}`;
+  return `${projectId}::p=${query.page ?? 1}::l=${query.limit ?? 10}::r=${query.role ?? ''}::q=${(query.search ?? '').trim()}`;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -162,7 +163,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       membersCache: {},
     }),
 
-  fetchProjects: async (organizationId, query, force = false) => {
+  fetchProjects: async (organizationId, query, force = false, workspaceType?: WorkspaceType) => {
     const nextQuery = { ...get().query, ...query };
     const cacheKey = buildProjectsKey(organizationId, nextQuery);
     const cached = get().projectsCache[cacheKey];
@@ -195,8 +196,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         `projects:${cacheKey}:${authToken ?? 'anon'}`,
         () => projectApi.list(organizationId, nextQuery, authToken),
       );
+      // Preserve or attach workspaceType on each project
+      const projectsWithWorkspace = res.data.map((p) => ({
+        ...p,
+        workspaceType: workspaceType ?? p.workspaceType,
+      }));
       const snapshot: ProjectsListSnapshot = {
-        projects: res.data,
+        projects: projectsWithWorkspace,
         pagination: res.pagination,
       };
       set((s) => ({
@@ -226,7 +232,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  fetchProjectById: async (organizationId, projectId, force = false) => {
+  fetchProjectById: async (organizationId, projectId, force = false, workspaceType?: WorkspaceType) => {
     const detailKey = `${organizationId}::${projectId}`;
     const cached = get().projectDetailCache[detailKey];
     const hasFreshCache = !force && isCacheHit(cached);
@@ -255,16 +261,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         `projectDetail:${detailKey}:${authToken ?? 'anon'}`,
         () => projectApi.getById(organizationId, projectId, authToken),
       );
+      // Preserve or attach workspaceType to the project
+      const projectWithWorkspace = {
+        ...project,
+        workspaceType: workspaceType ?? project.workspaceType,
+      };
       set((s) => ({
         projectDetailCache: {
           ...s.projectDetailCache,
-          [detailKey]: { data: project, fetchedAt: Date.now() },
+          [detailKey]: { data: projectWithWorkspace, fetchedAt: Date.now() },
         },
         ...(s.activeProjectDetailKey === detailKey
-          ? { currentProject: project, loading: false, revalidating: false }
+          ? { currentProject: projectWithWorkspace, loading: false, revalidating: false }
           : {}),
       }));
-      return project;
+      return projectWithWorkspace;
     } catch (err) {
       set((s) =>
         s.activeProjectDetailKey === detailKey

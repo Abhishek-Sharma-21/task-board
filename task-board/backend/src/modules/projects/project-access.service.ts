@@ -45,6 +45,63 @@ export class ProjectAccessService {
     projectId: string,
     userId: string,
   ): Promise<ProjectAccessContext> {
+    if (typeof this.projectRepo.createQueryBuilder === 'function') {
+      type JoinedProjectRow = Project & {
+        __orgMembership?: OrganizationMember | null;
+        __projectMembership?: ProjectMember | null;
+      };
+
+      const row = (await this.projectRepo
+        .createQueryBuilder('project')
+        .leftJoinAndSelect('project.organization', 'organization')
+        .leftJoinAndMapOne(
+          'project.__orgMembership',
+          OrganizationMember,
+          'orgMember',
+          'orgMember.organizationId = project.organizationId AND orgMember.userId = :userId',
+          { userId },
+        )
+        .leftJoinAndMapOne(
+          'project.__projectMembership',
+          ProjectMember,
+          'projectMember',
+          'projectMember.projectId = project.id AND projectMember.userId = :userId',
+          { userId },
+        )
+        .where('project.id = :projectId', { projectId })
+        .getOne()) as JoinedProjectRow | null;
+
+      if (!row) {
+        throw new NotFoundException('Project not found');
+      }
+
+      const orgMembership = row.__orgMembership ?? null;
+      const projectMembership = row.__projectMembership ?? null;
+      delete row.__orgMembership;
+      delete row.__projectMembership;
+
+      const organization =
+        row.organization ??
+        (await this.orgRepo.findOne({
+          where: { id: row.organizationId },
+        }));
+      if (!organization) {
+        throw new NotFoundException('Workspace not found');
+      }
+
+      const isPersonal = organization.workspaceType === WorkspaceType.PERSONAL;
+      const isPersonalOwner = isPersonal && organization.ownerId === userId;
+
+      return {
+        project: row,
+        organization,
+        orgMembership,
+        projectMembership,
+        isPersonal,
+        isPersonalOwner,
+      };
+    }
+
     const [project, projectMembership] = await Promise.all([
       this.projectRepo.findOne({
         where: { id: projectId },

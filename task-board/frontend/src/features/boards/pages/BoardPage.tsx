@@ -35,13 +35,19 @@ import { useBoardStore } from '../store/boards.store';
 export function BoardPage({
   organizationId: orgIdParam,
   projectId: projectIdParam,
+  isPersonal = false,
   embeddedTabs = false,
+  preloadedBoardId = null,
+  preloadedMembers,
 }: {
   organizationId?: string;
   projectId?: string;
+  isPersonal?: boolean;
   embeddedTabs?: boolean;
+  preloadedBoardId?: string | null;
+  preloadedMembers?: ProjectMember[];
 } = {}) {
-  const params = useParams<{ organizationId: string; projectId: string }>();
+  const params = useParams<{ organizationId?: string; projectId: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const preferredBoardId = searchParams.get('boardId') ?? undefined;
@@ -51,6 +57,7 @@ export function BoardPage({
   const isEmbedded = Boolean(orgIdParam && projectIdParam);
   const organizationId = (orgIdParam ?? params.organizationId) ?? '';
   const projectId = (projectIdParam ?? params.projectId) ?? '';
+  const isPersonalRoute = isPersonal || (!orgIdParam && !params.organizationId);
 
   const {
     boards,
@@ -86,7 +93,8 @@ export function BoardPage({
     clearError: clearTaskError,
   } = useTaskStore();
 
-  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [members, setMembers] = useState<ProjectMember[]>(preloadedMembers ?? []);
+  const consumedPreloadedBoardRef = useRef<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -115,9 +123,13 @@ export function BoardPage({
     if (!isEmbedded || useBoardStore.getState().activeProjectId !== projectId) {
       void fetchBoards(projectId, preferredBoardIdRef.current);
     }
+    if (isEmbedded && preloadedMembers !== undefined) {
+      setMembers(preloadedMembers);
+      return;
+    }
     const token = useAuthStore.getState().accessToken;
     void fetchAssignableMembers(projectId, token).then(setMembers);
-  }, [projectId, isEmbedded, fetchBoards]);
+  }, [projectId, isEmbedded, preloadedMembers, fetchBoards]);
 
   const board = currentBoard ?? boards[0] ?? null;
 
@@ -138,9 +150,18 @@ export function BoardPage({
 
   useEffect(() => {
     if (!projectId || !board?.id) return;
+    if (
+      isEmbedded &&
+      preloadedBoardId === board.id &&
+      consumedPreloadedBoardRef.current !== board.id &&
+      useTaskStore.getState().activeBoardId === board.id
+    ) {
+      consumedPreloadedBoardRef.current = board.id;
+      return;
+    }
     void fetchTasks(projectId, board.id);
     void fetchLabels(projectId, board.id);
-  }, [projectId, board?.id, fetchTasks, fetchLabels]);
+  }, [projectId, board?.id, isEmbedded, preloadedBoardId, fetchTasks, fetchLabels]);
 
   const activeError = boardError ?? taskError;
 
@@ -277,7 +298,13 @@ export function BoardPage({
           {!isEmbedded && (
             <button
               type="button"
-              onClick={() => navigate(`/organizations/${organizationId}/projects/${projectId}`)}
+              onClick={() =>
+                navigate(
+                  isPersonalRoute
+                    ? `/personal/projects/${projectId}`
+                    : `/organizations/${organizationId}/projects/${projectId}`,
+                )
+              }
               className="btn-ghost"
               style={{ minHeight: 40, padding: '0 14px', fontSize: 13 }}
             >
@@ -356,9 +383,11 @@ export function BoardPage({
               className="btn-ghost"
               onClick={() =>
                 navigate(
-                  `/organizations/${organizationId}/projects/${projectId}/board${
-                    board ? `?boardId=${board.id}` : ''
-                  }`,
+                  `${
+                    isPersonalRoute
+                      ? `/personal/projects/${projectId}/board`
+                      : `/organizations/${organizationId}/projects/${projectId}/board`
+                  }${board ? `?boardId=${board.id}` : ''}`,
                 )
               }
               style={{ minHeight: 40, padding: '0 12px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}

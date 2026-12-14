@@ -1,5 +1,5 @@
 import type { BoardColumnType } from '../../boards/types/board.types';
-import type { Task, TaskPriority } from '../types/task.types';
+import type { MyTaskItem, Task, TaskPriority } from '../types/task.types';
 
 export const PRIORITY_CONFIG: Record<
   TaskPriority,
@@ -75,9 +75,53 @@ export function isTaskOverdue(
   return due.getTime() < todayStart.getTime();
 }
 
-/** Format an estimate in minutes into a compact human-readable string. */
+export const MINUTES_PER_DAY = 24 * 60;
+
+function parseUtcDayMs(value: string): number | null {
+  const normalized = value.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return null;
+  const [y, m, d] = normalized.split('-').map(Number);
+  const ms = Date.UTC(y, m - 1, d);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Calculate whole days between start and due dates (minimum 1 day for same-day tasks); null if either date is missing or invalid. */
+export function calculateDurationDays(
+  startDate: string | null | undefined,
+  dueDate: string | null | undefined,
+): number | null {
+  if (!startDate || !dueDate) return null;
+  const startMs = parseUtcDayMs(startDate);
+  const dueMs = parseUtcDayMs(dueDate);
+  if (startMs === null || dueMs === null || dueMs < startMs) return null;
+  const diffDays = Math.round((dueMs - startMs) / 86_400_000);
+  return Math.max(1, diffDays);
+}
+
+/** Convert a user-entered days string into stored integer minutes (1 day = 1440 min). */
+export function daysToEstimateMinutes(daysInput: string): number | null {
+  const trimmed = daysInput.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (Number.isNaN(parsed) || parsed < 0) return null;
+  return Math.round(parsed * MINUTES_PER_DAY);
+}
+
+/** Convert stored estimate minutes into a human-editable days string. */
+export function estimateMinutesToDays(minutes: number | null | undefined): string {
+  if (minutes == null || minutes < 0) return '';
+  const days = minutes / MINUTES_PER_DAY;
+  return Number.isInteger(days) ? String(days) : String(Number(days.toFixed(2)));
+}
+
+/** Format an estimate in minutes into a compact human-readable string (days when >= 1 day, hours/minutes otherwise). */
 export function formatEstimate(minutes: number | null | undefined): string {
   if (!minutes || minutes <= 0) return '';
+  if (minutes >= MINUTES_PER_DAY) {
+    const days = Math.floor(minutes / MINUTES_PER_DAY);
+    const remHours = Math.floor((minutes % MINUTES_PER_DAY) / 60);
+    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  }
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
@@ -100,4 +144,13 @@ export function getAvatarColor(seed: string): string {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+/** Build the workspace-aware board route for a task (using `/personal/projects` for PERSONAL workspace tasks). */
+export function getTaskBoardPath(
+  task: Pick<MyTaskItem, 'workspaceType' | 'organizationId' | 'projectId' | 'boardId'>,
+): string {
+  return task.workspaceType === 'PERSONAL'
+    ? `/personal/projects/${task.projectId}/board?boardId=${task.boardId}`
+    : `/organizations/${task.organizationId}/projects/${task.projectId}/board?boardId=${task.boardId}`;
 }

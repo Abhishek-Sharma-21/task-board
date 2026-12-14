@@ -179,5 +179,50 @@ describe('ProjectAccessService', () => {
         svc.assertCanReadProject('proj-team', 'member-1'),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('resolves project, organization, and both memberships in a single QueryBuilder round-trip when available', async () => {
+      const qb = {
+        leftJoinAndSelect: vi.fn().mockReturnThis(),
+        leftJoinAndMapOne: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          id: 'proj-team',
+          organizationId: 'org-acme',
+          name: 'Website Redesign',
+          organization: teamOrg,
+          __orgMembership: {
+            organizationId: 'org-acme',
+            userId: 'admin-1',
+            role: OrganizationRole.ADMIN,
+          },
+          __projectMembership: null,
+        }),
+      };
+      const projectRepo = {
+        findOne: vi.fn(),
+        createQueryBuilder: vi.fn().mockReturnValue(qb),
+      };
+      const orgRepo = { findOne: vi.fn() };
+      const orgMemberRepo = { findOne: vi.fn() };
+      const projectMemberRepo = { findOne: vi.fn() };
+
+      const svc = new ProjectAccessService(
+        projectRepo as never,
+        orgRepo as never,
+        orgMemberRepo as never,
+        projectMemberRepo as never,
+      );
+
+      const ctx = await svc.assertCanReadProject('proj-team', 'admin-1');
+
+      expect(projectRepo.createQueryBuilder).toHaveBeenCalledWith('project');
+      expect(qb.leftJoinAndMapOne).toHaveBeenCalledTimes(2);
+      expect(projectRepo.findOne).not.toHaveBeenCalled();
+      expect(orgRepo.findOne).not.toHaveBeenCalled();
+      expect(orgMemberRepo.findOne).not.toHaveBeenCalled();
+      expect(projectMemberRepo.findOne).not.toHaveBeenCalled();
+      expect(ctx.orgMembership?.role).toBe(OrganizationRole.ADMIN);
+      expect('__orgMembership' in ctx.project).toBe(false);
+    });
   });
 });
