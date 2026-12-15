@@ -252,7 +252,7 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
 
       <div style={{ display: 'grid', gap: 8 }}>
         {loading ? (
-          <MembersListSkeleton count={4} />
+          <MembersListSkeleton count={4} variant="organization" />
         ) : members.length === 0 ? (
           <div style={{ color: '#6A6E85', fontSize: 14 }}>No members found.</div>
         ) : (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock, Share2, Sparkles } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
-import { DashboardSkeleton } from '../../../components/ui/Skeleton';
+import { MySpaceSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { tasksApi } from '../api/tasks.api';
@@ -170,7 +170,7 @@ export function MySpacePage() {
   }, [token, activeTab, workQueuePage, projectsPage]);
 
   if (loading && !data) {
-    return <DashboardSkeleton />;
+    return <MySpaceSkeleton />;
   }
 
   if (error || !data) {

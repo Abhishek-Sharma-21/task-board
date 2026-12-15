@@ -28,6 +28,14 @@ const REFRESH_COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
+/** Mobile clients cannot rely on cookies surviving app restarts (React Native
+ *  keeps its cookie jar in memory only), so they opt in via this header to
+ *  receive/present the rotating refresh token in SecureStore via the body.
+ *  Browser clients never send it and keep the httpOnly-cookie flow. */
+function isMobileClient(request: Request): boolean {
+  return request.headers['x-mobile-client'] === '1';
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -35,6 +43,7 @@ export class AuthController {
   @Post('login')
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   async login(
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
     @Body() signInDto: SignInDto,
   ) {
@@ -50,7 +59,12 @@ export class AuthController {
       REFRESH_COOKIE_OPTIONS,
     );
     const { refreshToken, ...rest } = result;
-    return { ...rest, refreshTokenExpiresAt: refreshTokenExpiry() };
+    return {
+      ...rest,
+      refreshTokenExpiresAt: refreshTokenExpiry(),
+      // Mobile (SecureStore) clients also receive the token in the body.
+      ...(isMobileClient(request) ? { refreshToken } : {}),
+    };
   }
 
   @Post('register')
@@ -75,8 +89,10 @@ export class AuthController {
   async logout(
     @Res({ passthrough: true }) response: Response,
     @Req() request: Request,
+    @Body() body?: { refreshToken?: string },
   ) {
-    const refreshToken = request.cookies?.['task-board_refreshToken'];
+    const refreshToken =
+      body?.refreshToken ?? request.cookies?.['task-board_refreshToken'];
 
     response.clearCookie('task-board_refreshToken', {
       httpOnly: true,
@@ -93,9 +109,11 @@ export class AuthController {
   async refreshToken(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
+    @Body() body?: { refreshToken?: string },
   ) {
-    // 1. Get refresh token from cookie
-    const refreshToken = request.cookies?.['task-board_refreshToken'];
+    // 1. Get refresh token from body (mobile SecureStore) or cookie (web)
+    const refreshToken =
+      body?.refreshToken ?? request.cookies?.['task-board_refreshToken'];
 
     if (!refreshToken) {
       throw new UnauthorizedException('Invalid or expired refresh token');
@@ -116,9 +134,13 @@ export class AuthController {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    // 5. Return only access token
+    // 5. Return access token; mobile clients also get the rotated refresh
+    // token in the body so they can persist it in SecureStore.
     return {
       accessToken: result.accessToken,
+      ...(isMobileClient(request) || body?.refreshToken
+        ? { refreshToken: result.refreshToken }
+        : {}),
     };
   }
 

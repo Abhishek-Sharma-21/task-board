@@ -12,7 +12,7 @@ import {
   User,
 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
-import { DashboardSkeleton } from '../../../components/ui/Skeleton';
+import { OverallDashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
@@ -244,7 +244,7 @@ export function OverallDashboardPage() {
   );
 
   if (loading && !hasLoaded) {
-    return <DashboardSkeleton />;
+    return <OverallDashboardSkeleton />;
   }
 
   if (error) {

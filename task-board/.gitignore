@@ -68,4 +68,7 @@ shared/dist/
 # Mobile app (excluded from upload)
 mobile-app/
 
+# Uploaded user files
+backend/uploads/
+
 *.zip

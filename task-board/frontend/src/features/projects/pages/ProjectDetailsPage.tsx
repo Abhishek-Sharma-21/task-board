@@ -12,6 +12,8 @@ import type { OrganizationDetails } from '../../organizations/types/organization
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { useTaskStore } from '../../tasks/store/tasks.store';
 import { projectApi } from '../api/project.api';
+import { ProjectChatSection } from '../components/ProjectChatSection';
+import { ProjectFilesSection } from '../components/ProjectFilesSection';
 import { ProjectMembersSection } from '../components/ProjectMembersSection';
 import { ProjectSettingsSection } from '../components/ProjectSettingsSection';
 import type { Project, ProjectMember } from '../types/project.types';
@@ -25,7 +27,7 @@ function formatDate(value: string | null): string {
   return `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
 }
 
-type ProjectSectionTab = 'Board' | 'Members' | 'Settings';
+type ProjectSectionTab = 'Board' | 'Chat' | 'Files' | 'Members' | 'Settings';
 
 export function ProjectDetailsPage() {
   const params = useParams<{ organizationId?: string; projectId: string }>();
@@ -78,8 +80,8 @@ export function ProjectDetailsPage() {
   const canViewMembers = !!project;
 
   const secondaryTabs: Array<Exclude<ProjectSectionTab, 'Board'>> = canViewMembers
-    ? ['Settings', 'Members']
-    : ['Settings'];
+    ? ['Chat', 'Files', 'Settings', 'Members']
+    : ['Chat', 'Files', 'Settings'];
 
   useEffect(() => {
     if (!canViewMembers && tab === 'Members') {
@@ -278,6 +280,10 @@ export function ProjectDetailsPage() {
   const workspaceName = isPersonalRoute ? (personalWorkspace?.name ?? 'My Space') : (organization?.name ?? 'Organization');
   const backRoute = isPersonalRoute ? '/personal/projects' : `/organizations/${effectiveOrgId}`;
   const backLabel = isPersonalRoute ? '← Back to personal projects' : '← Back to organization';
+  const canManageProject =
+    organization?.role === 'Owner' ||
+    organization?.role === 'Admin' ||
+    (isPersonalRoute && (!organization || organization.workspaceType === 'PERSONAL'));
 
   return (
     <div style={{ padding: 24, maxWidth: 1200, display: 'grid', gap: 20 }}>
@@ -515,6 +521,13 @@ export function ProjectDetailsPage() {
             preloadedMembers={preloadedMembers}
           />
         )}
+        {tab === 'Chat' && <ProjectChatSection projectId={projectId} />}
+        {tab === 'Files' && (
+          <ProjectFilesSection
+            projectId={projectId}
+            canManageFiles={canManageProject}
+          />
+        )}
         {tab === 'Members' && (
           <ProjectMembersSection
             projectId={projectId}
@@ -527,11 +540,7 @@ export function ProjectDetailsPage() {
           <ProjectSettingsSection
             project={project}
             organizationId={effectiveOrgId}
-            canManage={
-              organization?.role === 'Owner' ||
-              organization?.role === 'Admin' ||
-              (isPersonalRoute && (!organization || organization.workspaceType === 'PERSONAL'))
-            }
+            canManage={canManageProject}
             onUpdated={(updated) => setProject(updated)}
             onDeleted={() =>
               navigate(

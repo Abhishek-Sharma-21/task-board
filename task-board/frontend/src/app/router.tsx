@@ -1,7 +1,25 @@
 ﻿import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
-import { DashboardSkeleton } from '../components/ui/Skeleton';
+import {
+  AllTasksSkeleton,
+  AuthCardSkeleton,
+  CalendarSkeleton,
+  InvitationsListSkeleton,
+  KanbanBoardSkeleton,
+  LandingSkeleton,
+  MySpaceSkeleton,
+  NotificationsSettingsSkeleton,
+  OrganizationDetailsSkeleton,
+  OverallDashboardSkeleton,
+  PageHeaderSkeleton,
+  PageSkeleton,
+  ProjectDetailsSkeleton,
+  ProjectsPageSkeleton,
+  SettingsPageSkeleton,
+  TasksPageSkeleton,
+  WorkspaceTasksSkeleton,
+} from '../components/ui/Skeleton';
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute';
 import { PublicOnlyRoute } from '../features/auth/components/PublicOnlyRoute';
 
@@ -82,17 +100,37 @@ const NotificationsSettingsPage = lazy(() =>
   })),
 );
 
-function withSuspense(element: ReactNode) {
-  return <Suspense fallback={<DashboardSkeleton />}>{element}</Suspense>;
+function withSuspense(element: ReactNode, fallback: ReactNode = <PageSkeleton />) {
+  return <Suspense fallback={fallback}>{element}</Suspense>;
+}
+
+/** Invitations lazy-load fallback: header + invitation rows. */
+function InvitationsPageFallback() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading invitations" style={{ display: 'grid', gap: 20, maxWidth: 920 }}>
+      <PageHeaderSkeleton actions={0} />
+      <InvitationsListSkeleton count={3} />
+    </div>
+  );
+}
+
+/** Notifications settings lazy-load fallback: header + preferences/DND panels. */
+function NotificationsSettingsPageFallback() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading notification settings" style={{ display: 'grid', gap: 20, maxWidth: 920 }}>
+      <PageHeaderSkeleton actions={0} />
+      <NotificationsSettingsSkeleton />
+    </div>
+  );
 }
 
 export const router = createBrowserRouter([
-  { path: '/', element: withSuspense(<LandingPage />) },
+  { path: '/', element: withSuspense(<LandingPage />, <LandingSkeleton />) },
   {
     path: '/login',
     element: (
       <PublicOnlyRoute>
-        {withSuspense(<LoginPage />)}
+        {withSuspense(<LoginPage />, <AuthCardSkeleton />)}
       </PublicOnlyRoute>
     ),
   },
@@ -100,7 +138,7 @@ export const router = createBrowserRouter([
     path: '/verify-email',
     element: (
       <PublicOnlyRoute>
-        {withSuspense(<VerifyEmailPage />)}
+        {withSuspense(<VerifyEmailPage />, <AuthCardSkeleton />)}
       </PublicOnlyRoute>
     ),
   },
@@ -111,27 +149,27 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { path: '/organizations/:organizationId/projects/:projectId/board', element: withSuspense(<BoardPage />) },
-      { path: '/organizations/:organizationId/projects/:projectId/tasks', element: withSuspense(<TasksPage />) },
-      { path: '/dashboard', element: withSuspense(<OverallDashboardPage />) },
-      { path: '/board', element: withSuspense(<AllTasksPage />) },
-      { path: '/projects', element: withSuspense(<WorkspaceProjectsPage scope="organization" />) },
-      { path: '/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="organization" />) },
-      { path: '/calendar', element: withSuspense(<WorkspaceCalendarPage scope="organization" />) },
-      { path: '/my-space', element: withSuspense(<MySpacePage />) },
-      { path: '/personal/projects', element: withSuspense(<WorkspaceProjectsPage scope="personal" />) },
-      { path: '/personal/projects/:projectId', element: withSuspense(<ProjectDetailsPage />) },
-      { path: '/personal/projects/:projectId/board', element: withSuspense(<BoardPage />) },
-      { path: '/personal/projects/:projectId/tasks', element: withSuspense(<TasksPage />) },
-      { path: '/personal/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="personal" />) },
-      { path: '/personal/calendar', element: withSuspense(<WorkspaceCalendarPage scope="personal" />) },
-      { path: '/shared-with-me', element: withSuspense(<SharedWithMePage />) },
-      { path: '/organizations/:id', element: withSuspense(<OrganizationDetailsPage />) },
-      { path: '/organizations/:organizationId/projects/:projectId', element: withSuspense(<ProjectDetailsPage />) },
-      { path: '/invitations', element: withSuspense(<ReceivedInvitationsPage />) },
-      { path: '/settings', element: withSuspense(<CentralSettingsPage />) },
-      { path: '/settings/notifications', element: withSuspense(<NotificationsSettingsPage />) },
-      { path: '/settings/personal', element: withSuspense(<PersonalSettingsPage />) },
+      { path: '/organizations/:organizationId/projects/:projectId/board', element: withSuspense(<BoardPage />, <KanbanBoardSkeleton />) },
+      { path: '/organizations/:organizationId/projects/:projectId/tasks', element: withSuspense(<TasksPage />, <TasksPageSkeleton />) },
+      { path: '/dashboard', element: withSuspense(<OverallDashboardPage />, <OverallDashboardSkeleton />) },
+      { path: '/board', element: withSuspense(<AllTasksPage />, <AllTasksSkeleton />) },
+      { path: '/projects', element: withSuspense(<WorkspaceProjectsPage scope="organization" />, <ProjectsPageSkeleton />) },
+      { path: '/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="organization" />, <WorkspaceTasksSkeleton />) },
+      { path: '/calendar', element: withSuspense(<WorkspaceCalendarPage scope="organization" />, <CalendarSkeleton />) },
+      { path: '/my-space', element: withSuspense(<MySpacePage />, <MySpaceSkeleton />) },
+      { path: '/personal/projects', element: withSuspense(<WorkspaceProjectsPage scope="personal" />, <ProjectsPageSkeleton />) },
+      { path: '/personal/projects/:projectId', element: withSuspense(<ProjectDetailsPage />, <ProjectDetailsSkeleton />) },
+      { path: '/personal/projects/:projectId/board', element: withSuspense(<BoardPage />, <KanbanBoardSkeleton />) },
+      { path: '/personal/projects/:projectId/tasks', element: withSuspense(<TasksPage />, <TasksPageSkeleton />) },
+      { path: '/personal/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="personal" />, <WorkspaceTasksSkeleton />) },
+      { path: '/personal/calendar', element: withSuspense(<WorkspaceCalendarPage scope="personal" />, <CalendarSkeleton />) },
+      { path: '/shared-with-me', element: withSuspense(<SharedWithMePage />, <ProjectsPageSkeleton variant="compact" />) },
+      { path: '/organizations/:id', element: withSuspense(<OrganizationDetailsPage />, <OrganizationDetailsSkeleton />) },
+      { path: '/organizations/:organizationId/projects/:projectId', element: withSuspense(<ProjectDetailsPage />, <ProjectDetailsSkeleton />) },
+      { path: '/invitations', element: withSuspense(<ReceivedInvitationsPage />, <InvitationsPageFallback />) },
+      { path: '/settings', element: withSuspense(<CentralSettingsPage />, <SettingsPageSkeleton variant="central" />) },
+      { path: '/settings/notifications', element: withSuspense(<NotificationsSettingsPage />, <NotificationsSettingsPageFallback />) },
+      { path: '/settings/personal', element: withSuspense(<PersonalSettingsPage />, <SettingsPageSkeleton variant="personal" />) },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

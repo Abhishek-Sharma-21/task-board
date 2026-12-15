@@ -158,3 +158,58 @@ export interface ProjectBoardWorkspaceResponse {
   labels: TaskLabel[];
   members: ProjectMember[];
 }
+
+export interface ProjectFileRecord {
+  id: string;
+  projectId: string;
+  messageId: string | null;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  uploadedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
+export interface ProjectFilesListResponse {
+  data: ProjectFileRecord[];
+  pagination: ProjectPagination;
+}
+
+export interface ProjectChatMessage {
+  id: string;
+  projectId: string;
+  body: string;
+  createdAt: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  sender: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  attachments: ProjectFileRecord[];
+}
+
+export interface ProjectChatDeleteResponse {
+  id: string;
+  projectId: string;
+  hardDeleted: boolean;
+  deletedAt: string | null;
+  message: ProjectChatMessage | null;
+}
+
+export interface ProjectChatMessagesResponse {
+  data: ProjectChatMessage[];
+  pagination: ProjectPagination;
+}
+
+export interface ProjectChatRealtimeTokenResponse {
+  configured: boolean;
+  clientId: string;
+  channelName?: string;
+  tokenRequest?: unknown;
+}

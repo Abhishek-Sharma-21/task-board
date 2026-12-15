@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { CardGridSkeleton } from '../../../components/ui/Skeleton';
+import { ProjectsPageSkeleton } from '../../../components/ui/Skeleton';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { OrganizationProjectsSection } from '../components/OrganizationProjectsSection';
 
@@ -24,8 +24,26 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
   }, [personalWorkspace, loading, fetchWorkspaces]);
 
   if (scope === 'personal') {
+    if (!personalWorkspace && loading) {
+      return <ProjectsPageSkeleton />;
+    }
+
     if (!personalWorkspace) {
-      return <CardGridSkeleton count={3} />;
+      return (
+        <div
+          style={{
+            background: '#fff',
+            border: '1px solid #E7E5DF',
+            borderRadius: 16,
+            padding: 24,
+            maxWidth: 640,
+            color: '#6A6E85',
+            fontSize: 14,
+          }}
+        >
+          Personal workspace unavailable. Please refresh the page to try again.
+        </div>
+      );
     }
 
     return (
@@ -48,7 +66,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
     memberships.find((m) => m.organization.id === selectedOrganizationId) ?? memberships[0] ?? null;
 
   if (loading && !activeMembership) {
-    return <CardGridSkeleton count={3} />;
+    return <ProjectsPageSkeleton />;
   }
 
   if (!activeMembership) {

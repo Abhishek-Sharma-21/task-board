@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Pagination } from '../../../components/ui/Pagination';
-import { DashboardSkeleton } from '../../../components/ui/Skeleton';
+import { WorkspaceTasksSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr, useSummaryCacheStore } from '../../../lib/swr-cache';
 import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -313,7 +313,7 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   );
 
   if (loading && !hasLoaded) {
-    return <DashboardSkeleton />;
+    return <WorkspaceTasksSkeleton />;
   }
 
   return (

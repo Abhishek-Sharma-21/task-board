@@ -1,4 +1,8 @@
-import * as Ably from 'ably';
+import {
+  createClient,
+  type PubSubClient,
+  type TokenRequest,
+} from '@ably/pubsub-device';
 import { create } from 'zustand';
 import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -61,7 +65,7 @@ const token = () => useAuthStore.getState().accessToken;
 const message = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;
 
-let realtimeClient: Ably.Realtime | null = null;
+let realtimeClient: PubSubClient | null = null;
 let subscribedUserId: string | null = null;
 
 function teardownRealtime() {
@@ -275,7 +279,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
 
       set({ ablyConfigured: true });
 
-      const client = new Ably.Realtime({
+      const client = createClient({
         clientId: userId,
         authCallback: async (_tokenParams, callback) => {
           try {
@@ -284,7 +288,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
               callback('Ably token unavailable', null);
               return;
             }
-            callback(null, res.tokenRequest as Ably.TokenRequest);
+            callback(null, res.tokenRequest as TokenRequest);
           } catch (err) {
             callback(err instanceof Error ? err.message : 'Ably auth failed', null);
           }

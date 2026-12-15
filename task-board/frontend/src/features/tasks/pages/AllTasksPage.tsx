@@ -11,7 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
-import { DashboardSkeleton } from '../../../components/ui/Skeleton';
+import { AllTasksSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
@@ -587,7 +587,7 @@ export function AllTasksPage() {
       )}
 
       {loading && !hasLoaded ? (
-        <DashboardSkeleton />
+        <AllTasksSkeleton />
       ) : (
         <div style={{ display: 'grid', gap: 24 }}>
           {/* Organizations Joined */}

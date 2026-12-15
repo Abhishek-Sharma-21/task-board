@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { Pagination } from '../../../components/ui/Pagination';
-import { TasksListSkeleton } from '../../../components/ui/Skeleton';
+import { KanbanColumnsSkeleton, TasksListSkeleton, TasksPageSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useBoardStore } from '../../boards/store/boards.store';
 import type { ProjectMember } from '../../projects/types/project.types';
@@ -302,11 +302,7 @@ export function TasksPage({
   }
 
   if ((boardsLoading || loading) && boards.length === 0) {
-    return (
-      <div style={{ maxWidth: 1200 }}>
-        <TasksListSkeleton count={5} />
-      </div>
-    );
+    return <TasksPageSkeleton />;
   }
 
   if (!board) {
@@ -712,7 +708,11 @@ export function TasksPage({
 
         {/* Task List / Columns content */}
         {loading && tasks.length === 0 ? (
-          <TasksListSkeleton count={5} />
+          viewMode === 'columns' ? (
+            <KanbanColumnsSkeleton columns={columns.length || 4} cardsPerColumn={2} />
+          ) : (
+            <TasksListSkeleton count={5} />
+          )
         ) : filteredAndSortedTasks.length === 0 ? (
           <div className="empty" style={{ textAlign: 'center', padding: '48px 24px', display: 'grid', gap: 10, justifyItems: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 600, color: '#1B1D2A' }}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Building2, Settings, User, Users } from 'lucide-react';
-import { OrganizationDetailsSkeleton } from '../../../components/ui/Skeleton';
+import { SettingsPageSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 
@@ -53,7 +53,7 @@ export function CentralSettingsPage() {
   }, [activeMembership]);
 
   if (!personalWorkspace && loading) {
-    return <OrganizationDetailsSkeleton />;
+    return <SettingsPageSkeleton variant="central" />;
   }
 
   const isOrgOwner = activeMembership?.role === 'Owner';

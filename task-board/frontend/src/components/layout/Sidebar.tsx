@@ -176,7 +176,7 @@ export function Sidebar() {
         {orgExpanded && (
           <div style={{ display: 'grid', gap: 2 }}>
             {loading && !hasOrg && !personalWorkspace ? (
-              <SidebarNavSkeleton count={4} />
+              <SidebarNavSkeleton count={6} showTrailingPill={false} />
             ) : hasOrg && activeOrgId ? (
               <>
                 <div style={{ padding: '4px 6px 6px' }}>

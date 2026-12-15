@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BellOff, Building2, Lock, PauseCircle, PlayCircle, ShieldCheck, User } from 'lucide-react';
+import { NotificationsSettingsSkeleton } from '../../../components/ui/Skeleton';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { OrganizationNotificationSettingsSection } from '../components/OrganizationNotificationSettingsSection';
 import { useNotificationsStore } from '../store/notifications.store';
@@ -175,12 +176,7 @@ export function NotificationsSettingsPage() {
             <span className="pill">Preferences &amp; DND</span>
           </div>
 
-          {preferencesLoading && !preferences ? (
-            <div className="panel" style={{ display: 'grid', gap: 12 }}>
-              <div className="skeleton" style={{ width: '40%', height: 22 }} />
-              <div className="skeleton" style={{ width: '100%', height: 180 }} />
-            </div>
-          ) : (
+          {preferencesLoading && !preferences ? <NotificationsSettingsSkeleton /> : (
             <form onSubmit={handleSave} style={{ display: 'grid', gap: 20 }}>
           {/* Notification Preferences Matrix */}
           <section className="panel" style={{ display: 'grid', gap: 16 }}>

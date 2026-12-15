@@ -7,8 +7,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { EmailModule } from './email/email.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BoardsModule } from './modules/boards/boards.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
+import { ProjectFilesModule } from './modules/project-files/project-files.module.js';
 import { ProjectMembersModule } from './modules/project-members/project-members.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
@@ -25,6 +27,8 @@ import { TasksModule } from './modules/tasks/tasks.module.js';
     NotificationsModule,
     TasksModule,
     ProjectMembersModule,
+    ChatModule,
+    ProjectFilesModule,
   ],
   controllers: [AppController],
   providers: [

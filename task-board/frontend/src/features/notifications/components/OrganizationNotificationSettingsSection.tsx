@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lock, Megaphone, Shield } from 'lucide-react';
+import { OrgNotificationSettingsSkeleton } from '../../../components/ui/Skeleton';
 import { useNotificationsStore } from '../store/notifications.store';
 import {
   NOTIFICATION_CATEGORIES,
@@ -123,12 +124,7 @@ export function OrganizationNotificationSettingsSection({
         </span>
       </div>
 
-      {orgSettingsLoading && !orgSettings ? (
-        <div style={{ display: 'grid', gap: 10 }}>
-          <div className="skeleton" style={{ width: '50%', height: 20 }} />
-          <div className="skeleton" style={{ width: '100%', height: 140 }} />
-        </div>
-      ) : (
+      {orgSettingsLoading && !orgSettings ? <OrgNotificationSettingsSkeleton /> : (
         <form onSubmit={handleSaveOrgSettings} style={{ display: 'grid', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>

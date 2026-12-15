@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AuthModule } from '../auth/auth.module.js';
+import { ProjectFilesModule } from '../project-files/project-files.module.js';
+import { ProjectsModule } from '../projects/projects.module.js';
+import { ChatController } from './chat.controller.js';
+import { ChatService } from './chat.service.js';
+import { ProjectMessage } from './entities/project-message.entity.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([ProjectMessage]),
+    ProjectsModule,
+    AuthModule,
+    ProjectFilesModule,
+  ],
+  controllers: [ChatController],
+  providers: [ChatService],
+})
+export class ChatModule {}

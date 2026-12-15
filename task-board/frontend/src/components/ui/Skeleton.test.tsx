@@ -1,18 +1,33 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  AllTasksSkeleton,
   AppShellSkeleton,
+  AuthCardSkeleton,
   CalendarSkeleton,
   CardGridSkeleton,
+  ChatMessagesSkeleton,
   DashboardSkeleton,
   InvitationsListSkeleton,
   KanbanBoardSkeleton,
   KanbanColumnsSkeleton,
+  LandingSkeleton,
   MembersListSkeleton,
+  MySpaceSkeleton,
+  NotificationsSettingsSkeleton,
+  OrgNotificationSettingsSkeleton,
   OrganizationDetailsSkeleton,
+  OverallDashboardSkeleton,
+  PageSkeleton,
   ProjectDetailsSkeleton,
+  ProjectFilesSkeleton,
+  ProjectsPageSkeleton,
+  SettingsPageSkeleton,
   SidebarNavSkeleton,
   TasksListSkeleton,
+  TasksPageSkeleton,
+  UnscheduledTasksSkeleton,
+  WorkspaceTasksSkeleton,
 } from './Skeleton';
 
 describe('Skeleton components', () => {
@@ -35,6 +50,24 @@ describe('Skeleton components', () => {
         <TasksListSkeleton count={3} />
         <DashboardSkeleton />
         <CalendarSkeleton />
+        <LandingSkeleton />
+        <AuthCardSkeleton />
+        <SettingsPageSkeleton variant="central" />
+        <SettingsPageSkeleton variant="personal" />
+        <ProjectsPageSkeleton />
+        <ProjectsPageSkeleton variant="compact" />
+        <WorkspaceTasksSkeleton />
+        <MySpaceSkeleton />
+        <OverallDashboardSkeleton />
+        <AllTasksSkeleton />
+        <TasksPageSkeleton />
+        <NotificationsSettingsSkeleton />
+        <OrgNotificationSettingsSkeleton />
+        <ChatMessagesSkeleton count={2} />
+        <ProjectFilesSkeleton count={2} />
+        <UnscheduledTasksSkeleton count={2} />
+        <PageSkeleton label="Loading page" />
+        <MembersListSkeleton count={2} variant="organization" label="Loading organization members" />
       </div>,
     );
 

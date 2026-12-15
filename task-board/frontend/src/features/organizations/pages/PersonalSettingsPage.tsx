@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Settings } from 'lucide-react';
-import { OrganizationDetailsSkeleton } from '../../../components/ui/Skeleton';
+import { SettingsPageSkeleton } from '../../../components/ui/Skeleton';
 import { useOrganizationStore } from '../store/organization.store';
 
 export function PersonalSettingsPage() {
@@ -32,8 +32,27 @@ export function PersonalSettingsPage() {
     }
   }, [personalWorkspace]);
 
+  if (!personalWorkspace && loading) {
+    return <SettingsPageSkeleton variant="personal" />;
+  }
+
   if (!personalWorkspace) {
-    return <OrganizationDetailsSkeleton />;
+    return (
+      <div style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
+        <div
+          style={{
+            background: '#fff',
+            border: '1px solid #E7E5DF',
+            borderRadius: 16,
+            padding: 24,
+            color: '#6A6E85',
+            fontSize: 14,
+          }}
+        >
+          Personal workspace unavailable. Please refresh the page to try again.
+        </div>
+      </div>
+    );
   }
 
   async function handleSave(e: React.FormEvent) {

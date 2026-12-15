@@ -4,7 +4,7 @@ import { Calendar as CalendarIcon } from 'lucide-react';
 import { Calendar, type CalendarEvent, type EventClickInfo } from 'react-big-schedule';
 import rbsStyles from 'react-big-schedule/dist/css/style.css?raw';
 import { Pagination } from '../../../components/ui/Pagination';
-import { CalendarSkeleton } from '../../../components/ui/Skeleton';
+import { CalendarSkeleton, UnscheduledTasksSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
@@ -252,7 +252,9 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
         />
       </div>
 
-      {totalUnscheduledCount > 0 && (
+      {unscheduledLoading && <UnscheduledTasksSkeleton />}
+
+      {!unscheduledLoading && totalUnscheduledCount > 0 && (
         <section
           style={{
             background: '#fff',

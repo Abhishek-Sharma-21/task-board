@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Share2 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
-import { CardGridSkeleton } from '../../../components/ui/Skeleton';
+import { ProjectsPageSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { projectApi } from '../api/project.api';
@@ -64,7 +64,7 @@ export function SharedWithMePage() {
     : paginateItems(projects, page, SHARED_PROJECTS_PAGE_SIZE);
 
   if (loading && !hasLoaded) {
-    return <CardGridSkeleton count={3} />;
+    return <ProjectsPageSkeleton variant="compact" />;
   }
 
   return (

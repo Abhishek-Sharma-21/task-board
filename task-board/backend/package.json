@@ -26,6 +26,7 @@
     "db:wipe": "node dist/database/clear-data.js"
   },
   "dependencies": {
+    "@ably/pubsub-server": "^3.0.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
@@ -36,7 +37,6 @@
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^12.0.3",
     "@prisma/client": "^7.10.1",
-    "ably": "^2.30.0",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
