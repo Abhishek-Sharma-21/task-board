@@ -7,10 +7,11 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
 import { ProjectMessage } from './entities/project-message.entity.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ProjectMessage]),
+    TypeOrmModule.forFeature([ProjectMessage, ProjectMember]),
     ProjectsModule,
     AuthModule,
     ProjectFilesModule,
