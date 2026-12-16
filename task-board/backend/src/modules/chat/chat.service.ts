@@ -7,13 +7,20 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import {
+  EmitNotificationInput,
+  NotificationsService,
+} from '../notifications/notifications.service.js';
 import { AblyService } from '../notifications/ably.service.js';
+import { NotificationCategory } from '../notifications/notification.constants.js';
 import {
   ProjectFilesService,
   type FormattedProjectFile,
 } from '../project-files/project-files.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import { ProjectMessage } from './entities/project-message.entity.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { UserEntity } from '../user/entities/user.entity.js';
 
 export interface FormattedProjectMessage {
   id: string;
@@ -46,8 +53,13 @@ export class ChatService {
   constructor(
     @InjectRepository(ProjectMessage)
     private readonly messageRepo: Repository<ProjectMessage>,
+    @InjectRepository(ProjectMember)
+    private readonly projectMemberRepo: Repository<ProjectMember>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
     private readonly projectAccessService: ProjectAccessService,
     private readonly ablyService: AblyService,
+    private readonly notificationsService: NotificationsService,
     private readonly projectFilesService: ProjectFilesService,
   ) {}
 
@@ -119,6 +131,32 @@ export class ChatService {
     const formatted = this.formatMessage(withSender ?? saved, attachments);
 
     await this.ablyService.publishProjectMessage(projectId, formatted);
+
+    // Create chat message notifications for project members (excluding sender)
+    const memberships = await this.projectMemberRepo.find({
+      where: { projectId },
+      select: { userId: true },
+    });
+    const recipientIds = memberships
+      .map((m) => m.userId)
+      .filter((id) => id !== userId);
+
+    if (recipientIds.length > 0) {
+      const sender = await this.userRepo.findOne({ where: { id: userId } });
+      await this.notificationsService.emitToUsers({
+        actorId: userId,
+        recipientIds,
+        organizationId: null,
+        projectId,
+        boardId: null,
+        taskId: null,
+        type: NotificationCategory.CHAT_MESSAGE,
+        title: `New message in ${formatted.sender?.name ?? 'chat'}`,
+        message: trimmed.slice(0, 120) + (trimmed.length > 120 ? '…' : ''),
+        actionUrl: `/projects/${projectId}/chat`,
+        isUrgentSecurity: false,
+      });
+    }
 
     return formatted;
   }

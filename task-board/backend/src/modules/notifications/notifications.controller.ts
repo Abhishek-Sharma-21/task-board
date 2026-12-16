@@ -140,4 +140,12 @@ export class NotificationsController {
       dto,
     );
   }
+
+  @Post('notifications/push-token')
+  async registerPushToken(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: { token: string; platform: 'ios' | 'android' },
+  ) {
+    return this.notificationsService.registerPushToken(req.user.sub, dto.token, dto.platform);
+  }
 }

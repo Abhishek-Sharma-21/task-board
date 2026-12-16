@@ -534,4 +534,28 @@ export class NotificationsService {
 
     return savedNotifications;
   }
+
+  async registerPushToken(
+    userId: string,
+    token: string,
+    platform: 'ios' | 'android',
+  ): Promise<{ success: boolean }> {
+    // Store the push token for the user
+    // This could be stored in the user notification preferences or a separate table
+    // For now, we'll just log it - in production you'd save to a PushTokenEntity
+    console.log(`Registering push token for user ${userId} (${platform}): ${token.slice(0, 20)}...`);
+    
+    // Update user preferences to include push token
+    const prefs = await this.userPrefsRepo.findOne({ where: { userId } });
+    if (prefs) {
+      // Store push token in a JSON field or separate column
+      // This is a placeholder - you'd add a pushToken column to the entity
+      await this.userPrefsRepo.update(userId, { 
+        // pushToken: token,
+        // pushPlatform: platform,
+      } as any);
+    }
+    
+    return { success: true };
+  }
 }

@@ -7,6 +7,7 @@ export enum NotificationCategory {
   PROJECT_INVITATION = 'PROJECT_INVITATION',
   MEMBER_JOINED_PROJECT = 'MEMBER_JOINED_PROJECT',
   ORG_ANNOUNCEMENT = 'ORG_ANNOUNCEMENT',
+  CHAT_MESSAGE = 'CHAT_MESSAGE',
 }
 
 export interface ChannelPreference {
@@ -28,6 +29,7 @@ export const DEFAULT_CATEGORY_PREFERENCES: CategoryPreferencesMap = {
   [NotificationCategory.PROJECT_INVITATION]: { inApp: true, email: true },
   [NotificationCategory.MEMBER_JOINED_PROJECT]: { inApp: true, email: false },
   [NotificationCategory.ORG_ANNOUNCEMENT]: { inApp: true, email: true },
+  [NotificationCategory.CHAT_MESSAGE]: { inApp: true, email: false },
 };
 
 export const DEFAULT_MANDATORY_RULES: CategoryPreferencesMap = {
@@ -39,6 +41,7 @@ export const DEFAULT_MANDATORY_RULES: CategoryPreferencesMap = {
   [NotificationCategory.PROJECT_INVITATION]: { inApp: false, email: false },
   [NotificationCategory.MEMBER_JOINED_PROJECT]: { inApp: false, email: false },
   [NotificationCategory.ORG_ANNOUNCEMENT]: { inApp: false, email: false },
+  [NotificationCategory.CHAT_MESSAGE]: { inApp: false, email: false },
 };
 
 export function cloneCategoryMap(source: CategoryPreferencesMap): CategoryPreferencesMap {

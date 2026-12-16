@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/auth.store';
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const onSuccess = () => navigate('/invitations');
+  const onSuccess = () => navigate('/dashboard');
   const onBack = () => navigate('/');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');

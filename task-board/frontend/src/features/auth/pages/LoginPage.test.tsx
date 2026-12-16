@@ -47,7 +47,7 @@ describe('LoginPage splash transition', () => {
       <MemoryRouter initialEntries={['/login']}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/invitations" element={<div>Invitations Destination</div>} />
+          <Route path="/dashboard" element={<div>Dashboard Destination</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -67,7 +67,7 @@ describe('LoginPage splash transition', () => {
     loginPending.resolve({ requiresEmailVerification: false });
 
     await waitFor(() => {
-      expect(screen.getByText('Invitations Destination')).toBeTruthy();
+      expect(screen.getByText('Dashboard Destination')).toBeTruthy();
     });
     expect(fetchOrgsSpy).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().workspacePreparing).toBe(false);
