@@ -5,7 +5,6 @@ import { useAuthStore } from '../../auth/store/auth.store';
 import { OrganizationProjectsSection } from '../../projects/components/OrganizationProjectsSection';
 import { organizationApi } from '../api/organization.api';
 import { OrganizationMembers } from '../components/OrganizationMembers';
-import { OrganizationNotificationSettingsSection } from '../../notifications/components/OrganizationNotificationSettingsSection';
 import { useOrganizationStore } from '../store/organization.store';
 import type { OrganizationDetails } from '../types/organization.types';
 
@@ -226,12 +225,6 @@ export function OrganizationDetailsPage() {
       )}
 
       <OrganizationProjectsSection organizationId={org.id} canManage={canManage} workspaceType={org.workspaceType} />
-
-      {org.workspaceType !== 'PERSONAL' && (
-        <div id="org-settings">
-          <OrganizationNotificationSettingsSection organizationId={org.id} canManage={canManage} />
-        </div>
-      )}
     </div>
   );
 }

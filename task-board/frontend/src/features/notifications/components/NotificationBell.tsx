@@ -32,6 +32,7 @@ export function NotificationBell() {
     fetchPersonalPreferences,
     markAsRead,
     markAllAsRead,
+    clearAllNotifications,
     connectRealtime,
     disconnectRealtime,
   } = useNotificationsStore();
@@ -202,24 +203,47 @@ export function NotificationBell() {
                 </span>
               )}
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => void markAllAsRead()}
-                style={{
-                  border: 0,
-                  background: 'none',
-                  color: '#4F46E5',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: 0,
-                }}
-              >
-                <CheckCheck size={14} /> Mark all read
-              </button>
+            {items.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void markAllAsRead()}
+                  style={{
+                    border: 0,
+                    background: 'none',
+                    color: '#4F46E5',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: 0,
+                  }}
+                >
+                  <CheckCheck size={14} /> Mark all read
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void clearAllNotifications();
+                    setOpen(false);
+                  }}
+                  style={{
+                    border: 0,
+                    background: 'none',
+                    color: '#DC2626',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: 0,
+                    marginLeft: 10,
+                  }}
+                >
+                  Clear all
+                </button>
+              </>
             )}
           </div>
 

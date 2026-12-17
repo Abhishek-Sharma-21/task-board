@@ -38,6 +38,7 @@ interface NotificationsState {
   fetchNotifications: (page?: number, limit?: number) => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
+  clearAllNotifications: () => Promise<void>;
   fetchPersonalPreferences: (organizationId?: string | null) => Promise<void>;
   updatePersonalPreferences: (
     input: UpdatePersonalPreferencesInput,
@@ -153,6 +154,19 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     } catch (err) {
       set({ items: prev, unreadCount: prevUnread });
       toast.error('Failed to mark notifications as read', message(err, 'Request failed'));
+    }
+  },
+
+  clearAllNotifications: async () => {
+    const prev = get().items;
+    const prevUnread = get().unreadCount;
+    set({ items: [], unreadCount: 0 });
+    try {
+      await notificationsApi.markAllRead(token());
+      toast.info('All notifications cleared');
+    } catch (err) {
+      set({ items: prev, unreadCount: prevUnread });
+      toast.error('Failed to clear notifications', message(err, 'Request failed'));
     }
   },
 
