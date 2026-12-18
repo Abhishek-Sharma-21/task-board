@@ -6,133 +6,107 @@ Task Board helps teams organize projects, manage tasks, collaborate in real time
 
 ---
 
-## ✨ Features
+## ✨ Specifications & Features
 
-### 🏢 Workspaces & Projects
+### Workspaces & Projects
+- **Multi-workspace support**: Manage multiple organizations and personal workspaces from one account
+- **Project-based organization**: Group tasks within projects under each workspace
+- **Workspace roles**: Owner, Admin, and Member roles with granular permissions
+- **Member management**: Add, remove, and manage team members within workspaces and projects
+- **Personal workspace**: Each user gets a dedicated personal workspace for individual tasks
 
-- Multi-workspace support
-- Project-based organization
-- Workspace roles: **Owner, Admin, Member**
-- Team and member management
-- Project-level access control
+### Kanban Task Management
+- **Drag-and-drop boards**: Move tasks between workflow columns instantly
+- **Customizable columns**: Define your own workflow stages (Todo, In Progress, Review, Done, etc.)
+- **Task ordering**: Reorder tasks within columns by priority or sequence
+- **Archive & restore**: Archive completed tasks and restore them when needed
+- **Real-time board updates**: All board changes sync instantly across connected clients
 
-### 📋 Kanban Boards
+### Member Invitations
+- **Workspace invitations**: Invite members to organizations by email
+- **Personal workspace invitations**: Invite collaborators to your personal workspace by email
+- **Project-level invites**: Add members directly to specific projects
+- **Invitation tracking**: Monitor invitation status and pending invites
 
-- Drag-and-drop task management
-- Customizable workflow columns
-- Task ordering
-- Column management
-- Archive and restore tasks
-- Real-time board updates
+### Multi-Assignee Tasks
+- Assign multiple team members to a single task
+- Checkbox-based member selection interface
+- Project membership validation before assignment
+- Stacked avatar display for assigned members
 
-### 👥 Multi-Assignee Tasks
+### Real-Time Collaboration
+- **Socket.IO powered**: Instant updates across all connected clients
+- **Task updates**: Real-time task creation, editing, and status changes
+- **Comments**: Real-time task-specific discussions
+- **Task chat**: Dedicated conversation threads per task
+- **Notifications**: Real-time notifications for mentions, assignments, and updates
 
-- Assign multiple team members to a task
-- Checkbox-based member selection
-- Stacked avatar display
-- Project membership validation
+### Notifications
+- Real-time in-app notifications
+- Unread notification badges and counts
+- Bulk mark-as-read actions
+- Task assignment and workspace activity alerts
+- Sound alerts for new notifications
 
-### ⚡ Real-Time Collaboration
+### My Work - Personalized Task View
+A personalized dashboard aggregating tasks across all accessible projects:
+- **Today**: Tasks due today
+- **Overdue**: Tasks past their due date
+- **Upcoming**: Tasks scheduled for future dates
+- **Waiting For**: Tasks pending on others
+- **Blocked**: Tasks that cannot proceed
+- **Completed**: Finished tasks
 
-Powered by **Socket.IO** for instant updates across connected clients.
+### Calendar View
+- Calendar-based task visualization by due dates
+- Project filtering to focus on specific work
+- Priority filtering for critical tasks
+- Due-date tracking across all workspaces
 
-- Task updates
-- Comments
-- Task chat
-- Notifications
-- Board changes
-- Collaborative activity
+### Task Checklists
+Break larger tasks into smaller actionable items:
+- Checklist items with completion tracking
+- Progress indicators showing completion percentage
+- Subtask management within parent tasks
 
-### 💬 Task Chat
-
-Every task can have its own dedicated conversation.
-
-- Real-time messaging
-- Message history
-- Search
-- Thread-based communication
-- Task-specific discussions
-
-### 🔔 Notifications
-
-Stay updated without constantly checking your projects.
-
-- Real-time notifications
-- Unread notification count
-- Bulk actions
-- Task and workspace activity notifications
-
-### 🗂️ My Work
-
-A personalized workspace showing tasks that require your attention.
-
-- **Today**
-- **Overdue**
-- **Upcoming**
-- **Waiting For**
-- **Blocked**
-- **Completed**
-
-Tasks are aggregated across the user's accessible projects.
-
-### 📅 Calendar
-
-Visualize tasks based on their due dates.
-
-- Calendar-based task view
-- Project filtering
-- Priority filtering
-- Due-date tracking
-
-### ☑️ Task Checklists
-
-Break larger tasks into smaller actionable items.
-
-- Checklist items
-- Completion tracking
-- Progress indicators
-- Subtask management
-
-### 📊 Activity History
-
-Maintain a complete audit trail of important changes.
-
-Track:
-
-- Workspace changes
+### Activity History
+Complete audit trail of all important changes across:
+- Workspace modifications
 - Project changes
-- Task changes
-- Assignments
-- Status updates
-- Comments and activity
+- Task creation and updates
+- Member assignments and removals
+- Status transitions
+- Comments and discussions
 
-### 📩 Workspace Invitations
-
-Invite team members using:
-
-- Email invitations
-- Shareable workspace invitation links
-
-### 🌓 Dark & Light Themes
-
-Full theme support using CSS custom properties.
-
-- Light mode
-- Dark mode
+### Themes
+- Light and dark mode support
 - Persistent theme preference
-- Consistent UI across the application
+- Consistent UI styling across the application
+
+---
+
+## ⚡ How It Works
+
+**Workspaces**: Users can create and switch between personal and organization workspaces. Each workspace is an isolated environment with its own projects, members, and settings.
+
+**Projects**: Within each workspace, users create projects to group related tasks. Projects can have multiple boards and custom workflow columns.
+
+**Tasks**: Tasks are the core unit of work. Each task belongs to a project and board column, can have multiple assignees, due dates, descriptions, checklists, and comments.
+
+**Collaboration**: When a user creates, updates, or comments on a task, all connected clients receive real-time updates via WebSocket (Socket.IO). Notifications are sent to relevant members instantly.
+
+**Mobile**: The React Native/Expo mobile app mirrors core functionality including workspace switching, project browsing, task management, member invitations, and notifications with push sound alerts.
 
 ---
 
 ## 🛠️ Tech Stack
 
 | Layer | Technologies |
-|---|---|
-| **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · Zustand · React Router · dnd-kit · Socket.IO Client |
-| **Backend** | Node.js · Express · TypeScript · Prisma ORM · PostgreSQL · Socket.IO · JWT |
-| **Mobile** | React Native · Expo |
-| **Database** | PostgreSQL · Neon |
-| **Deployment** | Vercel · Render · Neon |
+|-------|-------------|
+| Frontend | React 18 · TypeScript · Vite · Tailwind CSS · Zustand · React Router · dnd-kit · Socket.IO Client |
+| Backend | Node.js · Express · TypeScript · Prisma ORM · PostgreSQL · Socket.IO · JWT |
+| Mobile | React Native · Expo |
+| Database | PostgreSQL · Neon |
+| Deployment | Vercel · Render · Neon |
 
-
-
+---
