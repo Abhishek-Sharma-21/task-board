@@ -99,6 +99,11 @@ const NotificationsSettingsPage = lazy(() =>
     default: m.NotificationsSettingsPage,
   })),
 );
+const AiAssistantPage = lazy(() =>
+  import('../features/ai/pages/AiAssistantPage').then((m) => ({
+    default: m.AiAssistantPage,
+  })),
+);
 
 function withSuspense(element: ReactNode, fallback: ReactNode = <PageSkeleton />) {
   return <Suspense fallback={fallback}>{element}</Suspense>;
@@ -152,6 +157,8 @@ export const router = createBrowserRouter([
       { path: '/organizations/:organizationId/projects/:projectId/board', element: withSuspense(<BoardPage />, <KanbanBoardSkeleton />) },
       { path: '/organizations/:organizationId/projects/:projectId/tasks', element: withSuspense(<TasksPage />, <TasksPageSkeleton />) },
       { path: '/dashboard', element: withSuspense(<OverallDashboardPage />, <OverallDashboardSkeleton />) },
+      { path: '/ai', element: withSuspense(<AiAssistantPage />, <PageSkeleton />) },
+      { path: '/ai/:threadId', element: withSuspense(<AiAssistantPage />, <PageSkeleton />) },
       { path: '/board', element: withSuspense(<AllTasksPage />, <AllTasksSkeleton />) },
       { path: '/projects', element: withSuspense(<WorkspaceProjectsPage scope="organization" />, <ProjectsPageSkeleton />) },
       { path: '/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="organization" />, <WorkspaceTasksSkeleton />) },

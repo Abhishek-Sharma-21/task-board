@@ -60,6 +60,7 @@ describe('Sidebar two-area + Management navigation', () => {
     expect(screen.getByRole('link', { name: 'Overall Dashboard' }).getAttribute('href')).toBe(
       '/dashboard',
     );
+    expect(screen.getByRole('link', { name: 'AI Assistant' }).getAttribute('href')).toBe('/ai');
     expect(screen.getByRole('link', { name: /My Space/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Personal Projects' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Shared with me' })).toBeTruthy();

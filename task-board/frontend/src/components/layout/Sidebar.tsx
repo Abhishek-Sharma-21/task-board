@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { SidebarNavSkeleton } from '../ui/Skeleton';
+import { useAiStore } from '../../features/ai/store/ai.store';
 import { useAuthStore } from '../../features/auth/store/auth.store';
 import { useNotificationsStore } from '../../features/notifications/store/notifications.store';
 import { useOrganizationStore } from '../../features/organizations/store/organization.store';
@@ -142,6 +143,11 @@ export function Sidebar() {
       <NavLink className={({ isActive }) => `nav ${isActive ? 'on' : ''}`} to="/dashboard">
         <Activity size={16} />
         <span>Overall Dashboard</span>
+      </NavLink>
+
+      <NavLink className={({ isActive }) => `nav ${isActive ? 'on' : ''}`} to="/ai">
+        <Sparkles size={16} />
+        <span>AI Assistant</span>
       </NavLink>
 
       {/* Organization Area */}
@@ -409,6 +415,7 @@ export function Sidebar() {
             setLoggingOut(true);
             try {
               await logout();
+              useAiStore.getState().reset();
               useNotificationsStore.getState().reset();
               useOrganizationStore.getState().reset();
               navigate('/login', { replace: true });

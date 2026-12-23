@@ -14,6 +14,7 @@ import { ProjectFilesModule } from './modules/project-files/project-files.module
 import { ProjectMembersModule } from './modules/project-members/project-members.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { TasksModule } from './modules/tasks/tasks.module.js';
     ProjectMembersModule,
     ChatModule,
     ProjectFilesModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [
