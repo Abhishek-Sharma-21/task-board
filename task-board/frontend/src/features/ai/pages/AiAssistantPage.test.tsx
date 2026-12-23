@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { aiApi } from '../api/ai.api';
 import { useAiStore } from '../store/ai.store';
@@ -44,7 +44,7 @@ function renderPage(initialEntry = '/ai') {
 }
 
 describe('AiAssistantPage', () => {
-  let conversationsSpy: ReturnType<typeof vi.spyOn>;
+  let conversationsSpy: MockInstance<typeof aiApi.getConversations>;
 
   beforeEach(() => {
     useAiStore.getState().reset();
@@ -89,10 +89,7 @@ describe('AiAssistantPage', () => {
       '/organizations/org-1/projects/proj-1/board?boardId=board-1',
     );
 
-    expect(querySpy).toHaveBeenCalledWith(
-      { message: 'Show all my TODO tasks' },
-      'tok-1',
-    );
+    expect(querySpy).toHaveBeenCalledWith({ message: 'Show all my TODO tasks' }, 'tok-1');
     await waitFor(() => {
       expect(screen.getByTestId('location').textContent).toBe('/ai/thread-1');
     });
@@ -169,11 +166,7 @@ describe('AiAssistantPage', () => {
     expect(screen.getByText('Fix login bug')).toBeTruthy();
     expect(screen.getByText('Show my TODO tasks')).toBeTruthy();
     expect(screen.queryByLabelText('Message the AI assistant')).toBeNull();
-    expect(historySpy).toHaveBeenCalledWith(
-      'thread-ended',
-      { limit: 20 },
-      'tok-1',
-    );
+    expect(historySpy).toHaveBeenCalledWith('thread-ended', { limit: 20 }, 'tok-1');
 
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
 
@@ -185,22 +178,8 @@ describe('AiAssistantPage', () => {
 
   it('shows recent chats, opens an ended chat read-only, switches chats, and loads more', async () => {
     const now = new Date();
-    const yesterday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - 1,
-      12,
-      0,
-      0,
-    );
-    const twoDaysAgo = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - 2,
-      12,
-      0,
-      0,
-    );
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
+    const twoDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2, 12, 0, 0);
     const endedHistory: AiMessagesResponse = {
       threadId: 'thread-ended',
       endedAt: yesterday.toISOString(),
@@ -298,8 +277,7 @@ describe('AiAssistantPage', () => {
 
     renderPage();
 
-    const getRecent = () =>
-      screen.getByRole('complementary', { name: 'Recent chats' });
+    const getRecent = () => screen.getByRole('complementary', { name: 'Recent chats' });
 
     await waitFor(() => {
       expect(within(getRecent()).getByText('3 chats')).toBeTruthy();
@@ -324,15 +302,9 @@ describe('AiAssistantPage', () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText('Message the AI assistant')).toBeNull();
     await waitFor(() => {
-      expect(screen.getByTestId('location').textContent).toBe(
-        '/ai/thread-ended',
-      );
+      expect(screen.getByTestId('location').textContent).toBe('/ai/thread-ended');
     });
-    expect(historySpy).toHaveBeenCalledWith(
-      'thread-ended',
-      { limit: 20 },
-      'tok-1',
-    );
+    expect(historySpy).toHaveBeenCalledWith('thread-ended', { limit: 20 }, 'tok-1');
 
     fireEvent.click(
       within(getRecent()).getByText('Overdue tasks').closest('button') as HTMLElement,
@@ -355,14 +327,9 @@ describe('AiAssistantPage', () => {
     });
     fireEvent.click(loadMoreButton);
     expect(await within(getRecent()).findByText('Old roadmap chat')).toBeTruthy();
-    expect(conversationsSpy).toHaveBeenCalledWith(
-      { cursor: 'cursor-1', limit: 20 },
-      'tok-1',
-    );
+    expect(conversationsSpy).toHaveBeenCalledWith({ cursor: 'cursor-1', limit: 20 }, 'tok-1');
 
-    fireEvent.click(
-      within(getRecent()).getByRole('button', { name: 'New chat' }),
-    );
+    fireEvent.click(within(getRecent()).getByRole('button', { name: 'New chat' }));
 
     expect(screen.getByText('How can I help with your tasks?')).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/ai');
