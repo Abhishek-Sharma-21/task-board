@@ -38,7 +38,7 @@ export function PersonalSettingsPage() {
 
   if (!personalWorkspace) {
     return (
-      <div style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
+      <div className="personal-settings-page" style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
         <div
           style={{
             background: '#fff',
@@ -74,7 +74,7 @@ export function PersonalSettingsPage() {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
+    <div className="personal-settings-page" style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
       <div>
         <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
           Personal Area
@@ -90,6 +90,7 @@ export function PersonalSettingsPage() {
 
       <form
         onSubmit={handleSave}
+        className="personal-settings-form"
         style={{
           background: '#fff',
           border: '1px solid #E7E5DF',

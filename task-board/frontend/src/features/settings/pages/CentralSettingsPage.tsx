@@ -91,7 +91,7 @@ export function CentralSettingsPage() {
   }
 
   return (
-    <div style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
+    <div className="central-settings-page" style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
       <div>
         <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
           Management
@@ -123,10 +123,11 @@ export function CentralSettingsPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))',
           gap: 20,
           alignItems: 'start',
         }}
+        className="central-settings-grid"
       >
         {/* Grid 1: Personal Settings */}
         <section aria-label="Personal settings" className="panel" style={{ display: 'grid', gap: 16 }}>

@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight,
   Building2,
   CalendarDays,
   CheckSquare,
@@ -15,11 +14,15 @@ import type { AiTaskResult } from '../types/ai.types';
 
 function buildBoardPath(result: AiTaskResult): string | null {
   if (!result.projectId || !result.boardId) return null;
+  const query = new URLSearchParams({
+    boardId: result.boardId,
+    taskId: result.taskId,
+  });
   if (result.workspaceType === 'PERSONAL') {
-    return `/personal/projects/${result.projectId}/board?boardId=${result.boardId}`;
+    return `/personal/projects/${result.projectId}/board?${query.toString()}`;
   }
   if (result.organizationId) {
-    return `/organizations/${result.organizationId}/projects/${result.projectId}/board?boardId=${result.boardId}`;
+    return `/organizations/${result.organizationId}/projects/${result.projectId}/board?${query.toString()}`;
   }
   return null;
 }
@@ -43,8 +46,8 @@ export function AiTaskResultCard({ result }: { result: AiTaskResult }) {
   const showOrganization =
     Boolean(result.organizationName) && result.workspaceType !== 'PERSONAL';
 
-  return (
-    <article className="ai-task-card">
+  const cardContent = (
+    <>
       <div className="ai-task-card-head">
         <div className="ai-task-title-wrap">
           <span className="ai-task-icon" aria-hidden="true">
@@ -101,19 +104,20 @@ export function AiTaskResultCard({ result }: { result: AiTaskResult }) {
           </span>
         )}
       </div>
-
-      {boardPath && (
-        <div className="ai-task-card-foot">
-          <Link
-            to={boardPath}
-            className="ai-task-link"
-            aria-label={`Open ${result.taskName} in board`}
-          >
-            Open board
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </Link>
-        </div>
-      )}
-    </article>
+    </>
   );
+
+  if (boardPath) {
+    return (
+      <Link
+        to={boardPath}
+        className="ai-task-card"
+        aria-label={`Open task: ${result.taskName}`}
+      >
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return <article className="ai-task-card">{cardContent}</article>;
 }
