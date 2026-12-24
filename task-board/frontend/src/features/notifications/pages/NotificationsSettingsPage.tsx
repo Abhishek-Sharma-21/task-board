@@ -134,7 +134,7 @@ export function NotificationsSettingsPage() {
   const isPausedNow = Boolean(pausedUntil && pausedUntil.getTime() > Date.now());
 
   return (
-    <div style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
+    <div className="notification-settings-page" style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
@@ -150,13 +150,14 @@ export function NotificationsSettingsPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
           gap: 20,
           alignItems: 'start',
         }}
+        className="notification-settings-grid"
       >
         {/* Grid 1: Personal Notifications */}
-        <section aria-label="Personal notifications" style={{ display: 'grid', gap: 16 }}>
+          <section aria-label="Personal notifications" className="notification-settings-column" style={{ display: 'grid', gap: 16 }}>
           <div
             style={{
               display: 'flex',
@@ -189,8 +190,8 @@ export function NotificationsSettingsPage() {
               </p>
             </div>
 
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <div className="notification-table-wrap" style={{ overflowX: 'auto' }}>
+              <table className="notification-preferences-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid #E7E5DF', color: '#6A6E85', fontSize: 12, textAlign: 'left' }}>
                     <th style={{ padding: '10px 8px' }}>Notification</th>
@@ -258,7 +259,7 @@ export function NotificationsSettingsPage() {
           </section>
 
           {/* Do Not Disturb (DND) Card */}
-          <section className="panel" style={{ display: 'grid', gap: 16 }}>
+          <section className="panel notification-dnd-panel" style={{ display: 'grid', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <BellOff size={18} color="#4F46E5" />
@@ -448,6 +449,7 @@ export function NotificationsSettingsPage() {
         <section
           aria-label="Organization notifications"
           aria-disabled={!activeOrgMembership}
+          className="notification-settings-column"
           style={{
             display: 'grid',
             gap: 16,
@@ -473,6 +475,7 @@ export function NotificationsSettingsPage() {
             </div>
             {memberships.length > 0 ? (
               <select
+                className="notification-org-select"
                 aria-label="Organization policy context"
                 value={activeOrgId ?? ''}
                 onChange={(e) => setOrgId(e.target.value)}

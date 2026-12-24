@@ -84,6 +84,37 @@ button { cursor: pointer; }
 }
 .btn-primary:hover { background: #4338CA; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.workspace-projects-page,
+.workspace-projects-section,
+.workspace-project-grid { width: 100%; min-width: 0; }
+.workspace-project-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(140px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.workspace-project-filters > * { width: 100%; min-width: 0; }
+.workspace-project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+.notification-settings-page,
+.central-settings-page,
+.personal-settings-page,
+.notification-settings-grid,
+.central-settings-grid,
+.notification-settings-column,
+.organization-notification-settings { width: 100%; min-width: 0; }
+.notification-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.notification-preferences-table { min-width: 480px; }
+.organization-notification-table { min-width: 640px; }
+.notification-announcement-grid > * { min-width: 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
   border-radius: 999px; border: 1px solid var(--border-soft); background: #fff;
@@ -228,6 +259,38 @@ button { cursor: pointer; }
   }
   .main { padding: 16px; }
   .board { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .workspace-projects-section { padding: 16px !important; }
+  .workspace-project-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-project-filters > :first-child { grid-column: 1 / -1; }
+  .workspace-project-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace-projects-page > * { min-width: 0; }
+  .workspace-projects-page .title { font-size: 24px; overflow-wrap: anywhere; }
+
+  .notification-settings-page,
+  .central-settings-page { padding: 0 !important; }
+  .notification-settings-grid,
+  .central-settings-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 14px !important; }
+  .notification-settings-grid > *,
+  .central-settings-grid > * { min-width: 0; }
+  .notification-settings-page .panel,
+  .central-settings-grid .panel,
+  .personal-settings-form { padding: 16px !important; }
+  .notification-settings-page .title,
+  .central-settings-page .title,
+  .personal-settings-page .title { font-size: 24px; overflow-wrap: anywhere; }
+  .notification-org-select { width: 100%; min-width: 0; }
+  .notification-announcement-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .notification-announcement-grid > * { width: 100%; }
+  .notification-dnd-panel label { min-width: 0; }
+  .central-settings-grid select { max-width: 100%; }
+}
+
+@media (max-width: 360px) {
+  .workspace-project-filters { grid-template-columns: minmax(0, 1fr); }
+  .workspace-project-filters > :first-child { grid-column: auto; }
 }
 
 /* Landing page */

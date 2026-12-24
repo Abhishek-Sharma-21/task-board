@@ -47,7 +47,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
     }
 
     return (
-      <div style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
+      <div className="workspace-projects-page" style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
         <div>
           <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
             Personal Workspace
@@ -101,7 +101,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
   const canManage = activeMembership.role === 'Owner' || activeMembership.role === 'Admin';
 
   return (
-    <div style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
+    <div className="workspace-projects-page" style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
       <div>
         <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
           {activeMembership.organization.name}

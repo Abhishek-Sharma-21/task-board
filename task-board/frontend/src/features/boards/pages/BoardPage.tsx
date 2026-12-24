@@ -51,6 +51,7 @@ export function BoardPage({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const preferredBoardId = searchParams.get('boardId') ?? undefined;
+  const taskIdToOpen = searchParams.get('taskId');
   const preferredBoardIdRef = useRef(preferredBoardId);
   preferredBoardIdRef.current = preferredBoardId;
 
@@ -78,6 +79,7 @@ export function BoardPage({
   } = useBoardStore();
 
   const {
+    activeBoardId,
     tasks,
     labels,
     loading: tasksLoading,
@@ -162,6 +164,36 @@ export function BoardPage({
     void fetchTasks(projectId, board.id);
     void fetchLabels(projectId, board.id);
   }, [projectId, board?.id, isEmbedded, preloadedBoardId, fetchTasks, fetchLabels]);
+
+  useEffect(() => {
+    if (
+      !taskIdToOpen ||
+      !board?.id ||
+      activeBoardId !== board.id ||
+      tasksLoading
+    ) {
+      return;
+    }
+
+    if (!tasks.some((task) => task.id === taskIdToOpen)) return;
+
+    setSelectedTaskId(taskIdToOpen);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('taskId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    activeBoardId,
+    board?.id,
+    setSearchParams,
+    taskIdToOpen,
+    tasks,
+    tasksLoading,
+  ]);
 
   const activeError = boardError ?? taskError;
 

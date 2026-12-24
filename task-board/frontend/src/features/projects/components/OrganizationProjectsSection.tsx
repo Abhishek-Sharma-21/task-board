@@ -108,7 +108,7 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
   }
 
   return (
-    <section style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
+    <section className="workspace-projects-section" style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Projects</h2>
@@ -121,7 +121,7 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1.4fr) repeat(2, minmax(140px, 1fr))', gap: 10 }}>
+      <div className="workspace-project-filters">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -156,7 +156,7 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
           No projects found.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+        <div className="workspace-project-grid">
           {projects.map((project) => (
             <ProjectCard
               key={project.id}

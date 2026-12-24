@@ -106,7 +106,7 @@ export function OrganizationNotificationSettingsSection({
   }
 
   return (
-    <section className="panel" style={{ display: 'grid', gap: 18 }}>
+    <section className="panel organization-notification-settings" style={{ display: 'grid', gap: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Shield size={18} color="#4F46E5" />
@@ -126,7 +126,7 @@ export function OrganizationNotificationSettingsSection({
 
       {orgSettingsLoading && !orgSettings ? <OrgNotificationSettingsSkeleton /> : (
         <form onSubmit={handleSaveOrgSettings} style={{ display: 'grid', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          <div className="organization-notification-flags" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
               <input type="checkbox" checked={inAppEnabled} onChange={(e) => setInAppEnabled(e.target.checked)} />
               In-app notifications enabled
@@ -161,8 +161,8 @@ export function OrganizationNotificationSettingsSection({
           </div>
 
           {defaultPrefs && mandatoryRules && (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="notification-table-wrap" style={{ overflowX: 'auto' }}>
+              <table className="organization-notification-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid #E7E5DF', color: '#6A6E85', fontSize: 12, textAlign: 'left' }}>
                     <th style={{ padding: '8px 6px' }}>Category</th>
@@ -250,7 +250,7 @@ export function OrganizationNotificationSettingsSection({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14, color: '#1B1D2A' }}>
           <Megaphone size={15} color="#4F46E5" /> Broadcast organization announcement
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr auto', gap: 10, alignItems: 'center' }}>
+        <div className="notification-announcement-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr) auto', gap: 10, alignItems: 'center' }}>
           <input
             value={announcementTitle}
             onChange={(e) => setAnnouncementTitle(e.target.value)}
