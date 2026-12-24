@@ -24,6 +24,12 @@ backend/reports/
 reports/
 playwright/.cache/
 
+# Frontend and backend unit tests (kept local)
+frontend/**/*.test.*
+frontend/**/*.spec.*
+backend/**/*.test.*
+backend/**/*.spec.*
+
 # Test / E2E harness (not published)
 backend/test/
 backend/tests/
