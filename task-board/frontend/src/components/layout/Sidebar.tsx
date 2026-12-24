@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -18,6 +18,7 @@ import {
   Sparkles,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { SidebarNavSkeleton } from '../ui/Skeleton';
@@ -50,9 +51,15 @@ function DisabledNavItem({
   );
 }
 
-export function Sidebar() {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+}
+
+export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
   const navigate = useNavigate();
   const location = useLocation();
+  const previousLocationKey = useRef(location.key);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const {
@@ -69,9 +76,9 @@ export function Sidebar() {
   } = useOrganizationStore();
 
   const [loggingOut, setLoggingOut] = useState(false);
-  const [orgExpanded, setOrgExpanded] = useState(true);
-  const [personalExpanded, setPersonalExpanded] = useState(true);
-  const [managementExpanded, setManagementExpanded] = useState(true);
+  const [orgExpanded, setOrgExpanded] = useState(false);
+  const [personalExpanded, setPersonalExpanded] = useState(false);
+  const [managementExpanded, setManagementExpanded] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
@@ -80,6 +87,13 @@ export function Sidebar() {
   useEffect(() => {
     void fetchWorkspaces();
   }, [fetchWorkspaces]);
+
+  useEffect(() => {
+    if (previousLocationKey.current === location.key) return;
+
+    previousLocationKey.current = location.key;
+    if (mobileOpen) onClose?.();
+  }, [location.key, mobileOpen, onClose]);
 
   const activeMembership =
     memberships.find((m) => m.organization.id === selectedOrganizationId) ?? memberships[0] ?? null;
@@ -121,7 +135,11 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="side">
+    <aside
+      id="app-sidebar"
+      className={`side${mobileOpen ? ' is-mobile-open' : ''}`}
+      aria-label="Main navigation"
+    >
       <div className="brand">
         <span className="brand-mark">
           <svg
@@ -138,6 +156,14 @@ export function Sidebar() {
           </svg>
         </span>
         TaskSpace
+        <button
+          type="button"
+          className="mobile-sidebar-close"
+          aria-label="Close navigation menu"
+          onClick={onClose}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
       </div>
 
       <NavLink className={({ isActive }) => `nav ${isActive ? 'on' : ''}`} to="/dashboard">

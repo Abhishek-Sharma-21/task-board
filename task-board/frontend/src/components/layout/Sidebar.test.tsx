@@ -41,6 +41,16 @@ describe('Sidebar two-area + Management navigation', () => {
       </MemoryRouter>,
     );
 
+    const organizationMenu = screen.getByRole('button', { name: 'Organization' });
+    const personalMenu = screen.getByRole('button', { name: 'Personal' });
+    const managementMenu = screen.getByRole('button', { name: 'Management' });
+    expect(organizationMenu.getAttribute('aria-expanded')).toBe('false');
+    expect(personalMenu.getAttribute('aria-expanded')).toBe('false');
+    expect(managementMenu.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(organizationMenu);
+    fireEvent.click(personalMenu);
+    fireEvent.click(managementMenu);
+
     const overviewBtn = screen.getByRole('button', { name: 'Overview' });
     const projectsBtn = screen.getByRole('button', { name: 'Projects' });
     const tasksBtn = screen.getByRole('button', { name: 'My Tasks' });
@@ -124,6 +134,9 @@ describe('Sidebar two-area + Management navigation', () => {
         <Sidebar />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Organization' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Management' }));
 
     expect(screen.getByRole('link', { name: 'Overview' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Notifications' })).toBeTruthy();

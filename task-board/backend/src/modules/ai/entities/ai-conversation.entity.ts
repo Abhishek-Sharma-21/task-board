@@ -17,15 +17,7 @@ import type { Relation } from 'typeorm';
 
 @Entity({ name: 'ai_conversations' })
 @Index('IDX_ai_conversations_user_last_active', ['userId', 'lastActiveAt'])
-@Index('IDX_ai_conversations_user_ended', ['userId', 'endedAt'], {
-  where: '"endedAt" IS NOT NULL',
-})
-@Index('IDX_ai_conversations_active_last_active', ['lastActiveAt'], {
-  where: '"endedAt" IS NULL',
-})
-@Index('IDX_ai_conversations_ended_cleanup', ['endedAt'], {
-  where: '"endedAt" IS NOT NULL',
-})
+@Index('IDX_ai_conversations_created_at', ['createdAt'])
 export class AiConversation {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -45,9 +37,6 @@ export class AiConversation {
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   lastActiveAt: Date;
-
-  @Column({ type: 'timestamp', nullable: true, default: null })
-  endedAt: Date | null;
 
   @Column({ type: 'uuid', nullable: true, default: null })
   organizationId: string | null;

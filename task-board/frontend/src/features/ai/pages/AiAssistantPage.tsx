@@ -3,11 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Clock,
-  Flame,
+  FolderKanban,
   HelpCircle,
   ListTodo,
   Loader2,
-  Lock,
   MessageSquare,
   Plus,
   Send,
@@ -16,6 +15,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAiStore } from '../store/ai.store';
+import {
+  STATIC_PROMPT_LABELS,
+  type AiStaticPromptType,
+} from '../types/ai.types';
 import { AiMessageBubble } from '../components/AiMessageBubble';
 import { AiRecentChats } from '../components/AiRecentChats';
 import '../ai-assistant.css';
@@ -23,25 +26,12 @@ import '../ai-assistant.css';
 const MAX_MESSAGE_LENGTH = 1000;
 let hasHandledInitialAiRoute = false;
 
-const SUGGESTIONS = [
-  { label: 'Show all my TODO tasks', icon: ListTodo },
-  { label: 'What are my high priority tasks?', icon: Flame },
-  { label: 'Which tasks are overdue?', icon: Clock },
-  { label: 'Show tasks in my personal workspace', icon: User },
+const STATIC_PROMPTS = [
+  { type: 'SHOW_MY_TASKS', icon: ListTodo },
+  { type: 'SHOW_MY_PROJECTS', icon: FolderKanban },
+  { type: 'SHOW_TODAYS_TASKS', icon: Clock },
+  { type: 'SHOW_TASK_SUMMARY', icon: Sparkles },
 ] as const;
-
-function formatEndedAt(value: string | null): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function ConversationSkeleton() {
   return (
@@ -83,28 +73,38 @@ export function AiAssistantPage() {
   const messages = useAiStore((s) => s.messages);
   const pendingMessage = useAiStore((s) => s.pendingMessage);
   const awaitingClarification = useAiStore((s) => s.awaitingClarification);
-  const endedAt = useAiStore((s) => s.endedAt);
   const hasMoreHistory = useAiStore((s) => s.hasMoreHistory);
   const loadingHistory = useAiStore((s) => s.loadingHistory);
   const loadingOlder = useAiStore((s) => s.loadingOlder);
   const sending = useAiStore((s) => s.sending);
-  const ending = useAiStore((s) => s.ending);
   const error = useAiStore((s) => s.error);
   const switchingThreadId = useAiStore((s) => s.switchingThreadId);
   const conversations = useAiStore((s) => s.conversations);
+  const conversationPageCursors = useAiStore(
+    (s) => s.conversationPageCursors,
+  );
   const hasMoreConversations = useAiStore((s) => s.hasMoreConversations);
   const loadingConversations = useAiStore((s) => s.loadingConversations);
   const loadingMoreConversations = useAiStore(
     (s) => s.loadingMoreConversations,
   );
   const conversationsError = useAiStore((s) => s.conversationsError);
+  const deletingConversationId = useAiStore(
+    (s) => s.deletingConversationId,
+  );
 
   const sendMessage = useAiStore((s) => s.sendMessage);
+  const sendStaticPrompt = useAiStore((s) => s.sendStaticPrompt);
   const loadHistory = useAiStore((s) => s.loadHistory);
   const loadOlderMessages = useAiStore((s) => s.loadOlderMessages);
-  const endConversation = useAiStore((s) => s.endConversation);
   const loadConversations = useAiStore((s) => s.loadConversations);
-  const loadMoreConversations = useAiStore((s) => s.loadMoreConversations);
+  const loadNextConversationsPage = useAiStore(
+    (s) => s.loadNextConversationsPage,
+  );
+  const loadPreviousConversationsPage = useAiStore(
+    (s) => s.loadPreviousConversationsPage,
+  );
+  const deleteConversation = useAiStore((s) => s.deleteConversation);
   const openConversation = useAiStore((s) => s.openConversation);
   const startNewConversation = useAiStore((s) => s.startNewConversation);
   const clearError = useAiStore((s) => s.clearError);
@@ -163,10 +163,22 @@ export function AiAssistantPage() {
 
   const canInteract =
     !sending &&
-    !ending &&
-    !endedAt &&
     !loadingHistory &&
-    !switchingThreadId;
+    !switchingThreadId &&
+    !deletingConversationId;
+  const canUseStaticPrompt = canInteract && !awaitingClarification;
+
+  async function submitStaticPrompt(promptType: AiStaticPromptType) {
+    if (!canUseStaticPrompt) return;
+    const ok = await sendStaticPrompt(promptType);
+    if (!ok) return;
+    const nextThreadId = useAiStore.getState().threadId;
+    if (nextThreadId && nextThreadId !== activeRouteThreadId) {
+      navigate(`/ai/${nextThreadId}`, {
+        replace: activeRouteThreadId === null,
+      });
+    }
+  }
 
   async function submitText(raw: string) {
     const text = raw.trim();
@@ -197,7 +209,7 @@ export function AiAssistantPage() {
   }
 
   function handleNewChat() {
-    if (sending || ending) return;
+    if (sending || deletingConversationId) return;
     startNewConversation();
     setComposer('');
     setRecentOpen(false);
@@ -208,21 +220,31 @@ export function AiAssistantPage() {
   }
 
   function handleSelectConversation(nextThreadId: string) {
-    if (sending || ending || switchingThreadId) return;
+    if (sending || switchingThreadId || deletingConversationId) return;
     setRecentOpen(false);
     if (activeRouteThreadId === nextThreadId) return;
     navigate(`/ai/${nextThreadId}`);
   }
 
+  async function handleDeleteConversation(nextThreadId: string) {
+    const wasActive =
+      nextThreadId === activeRouteThreadId ||
+      nextThreadId === useAiStore.getState().threadId;
+    const deleted = await deleteConversation(nextThreadId);
+
+    if (deleted && wasActive) {
+      setComposer('');
+      navigate('/ai', { replace: true });
+    }
+  }
+
   const showHistorySkeleton = loadingHistory && messages.length === 0;
   const showWelcome =
     !showHistorySkeleton &&
-    !endedAt &&
     messages.length === 0 &&
     !pendingMessage;
-  const endedLabel = formatEndedAt(endedAt);
   const showHeaderActions =
-    !endedAt && Boolean(threadId || messages.length > 0);
+    Boolean(threadId || messages.length > 0);
 
   return (
     <section className="ai-page" aria-label="AI Assistant">
@@ -262,36 +284,15 @@ export function AiAssistantPage() {
               </button>
 
               {showHeaderActions && (
-                <>
-                  <button
-                    type="button"
-                    className="ai-btn ai-btn-ghost"
-                    onClick={handleNewChat}
-                    disabled={sending || ending}
-                  >
-                    <Plus size={15} aria-hidden="true" />
-                    New chat
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-btn ai-btn-subtle-danger"
-                    onClick={() => void endConversation()}
-                    disabled={
-                      ending ||
-                      sending ||
-                      !threadId ||
-                      loadingHistory ||
-                      Boolean(switchingThreadId)
-                    }
-                  >
-                    {ending ? (
-                      <Loader2 size={15} className="ai-spin" aria-hidden="true" />
-                    ) : (
-                      <Lock size={14} aria-hidden="true" />
-                    )}
-                    {ending ? 'Ending...' : 'End chat'}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="ai-btn ai-btn-ghost"
+                  onClick={handleNewChat}
+                  disabled={sending || Boolean(deletingConversationId)}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  New chat
+                </button>
               )}
             </div>
           </header>
@@ -319,13 +320,13 @@ export function AiAssistantPage() {
                         show you what needs attention.
                       </p>
                       <div className="ai-suggestions">
-                        {SUGGESTIONS.map(({ label, icon: Icon }) => (
+                        {STATIC_PROMPTS.map(({ type, icon: Icon }) => (
                           <button
-                            key={label}
+                            key={type}
                             type="button"
                             className="ai-suggestion"
-                            onClick={() => void submitText(label)}
-                            disabled={!canInteract}
+                            onClick={() => void submitStaticPrompt(type)}
+                            disabled={!canUseStaticPrompt}
                           >
                             <span
                               className="ai-suggestion-icon"
@@ -333,7 +334,7 @@ export function AiAssistantPage() {
                             >
                               <Icon size={15} />
                             </span>
-                            {label}
+                            {STATIC_PROMPT_LABELS[type]}
                           </button>
                         ))}
                       </div>
@@ -415,7 +416,6 @@ export function AiAssistantPage() {
                     <span className="ai-error-text">{error}</span>
                     {threadId &&
                       messages.length === 0 &&
-                      !endedAt &&
                       !loadingHistory && (
                         <button
                           type="button"
@@ -439,24 +439,28 @@ export function AiAssistantPage() {
                   </div>
                 )}
 
-                {endedAt ? (
-                  <div className="ai-ended" role="status">
-                    <div className="ai-ended-info">
-                      <span className="ai-ended-icon" aria-hidden="true">
-                        <Lock size={16} />
-                      </span>
-                      <div>
-                        <strong>
-                          {endedLabel
-                            ? `This conversation ended on ${endedLabel}`
-                            : 'This conversation has ended'}
-                        </strong>
-                        <span>Read-only conversation. Start a new chat to continue.</span>
+                <form className="ai-composer" onSubmit={handleSubmit}>
+                    {messages.length > 0 && (
+                      <div
+                        className="ai-quick-prompts"
+                        role="group"
+                        aria-label="Quick prompts"
+                      >
+                        {STATIC_PROMPTS.map(({ type, icon: Icon }) => (
+                          <button
+                            key={type}
+                            type="button"
+                            className="ai-quick-prompt"
+                            onClick={() => void submitStaticPrompt(type)}
+                            disabled={!canUseStaticPrompt}
+                          >
+                            <Icon size={13} aria-hidden="true" />
+                            {STATIC_PROMPT_LABELS[type]}
+                          </button>
+                        ))}
                       </div>
-                    </div>
-                  </div>
-                ) : (
-                  <form className="ai-composer" onSubmit={handleSubmit}>
+                    )}
+
                     {awaitingClarification && !sending && (
                       <div className="ai-clarify-hint">
                         <HelpCircle size={14} aria-hidden="true" />
@@ -484,7 +488,7 @@ export function AiAssistantPage() {
                         aria-label="Message the AI assistant"
                         rows={1}
                         maxLength={MAX_MESSAGE_LENGTH}
-                        disabled={sending || ending || loadingHistory}
+                        disabled={sending || loadingHistory}
                       />
                       <button
                         type="submit"
@@ -522,7 +526,6 @@ export function AiAssistantPage() {
                       </span>
                     </div>
                   </form>
-                )}
               </>
             )}
           </div>
@@ -534,13 +537,18 @@ export function AiAssistantPage() {
           switchingThreadId={switchingThreadId}
           loading={loadingConversations}
           loadingMore={loadingMoreConversations}
-          hasMore={hasMoreConversations}
+          hasPreviousPage={conversationPageCursors.length > 1}
+          hasNextPage={hasMoreConversations}
+          pageNumber={conversationPageCursors.length}
           error={conversationsError}
+          deletingConversationId={deletingConversationId}
           open={recentOpen}
-          disabled={sending || ending}
+          disabled={sending || Boolean(deletingConversationId)}
           onSelect={handleSelectConversation}
+          onDelete={handleDeleteConversation}
           onNewChat={handleNewChat}
-          onLoadMore={() => void loadMoreConversations()}
+          onPreviousPage={() => void loadPreviousConversationsPage()}
+          onNextPage={() => void loadNextConversationsPage()}
           onRetry={() => void loadConversations()}
           onClose={() => setRecentOpen(false)}
         />

@@ -16,9 +16,26 @@ export enum AiMessageRole {
   ASSISTANT = 'ASSISTANT',
 }
 
+export enum AiStaticPromptType {
+  SHOW_MY_TASKS = 'SHOW_MY_TASKS',
+  SHOW_MY_PROJECTS = 'SHOW_MY_PROJECTS',
+  SHOW_TODAYS_TASKS = 'SHOW_TODAYS_TASKS',
+  SHOW_TASK_SUMMARY = 'SHOW_TASK_SUMMARY',
+}
+
+export interface AiStaticResponseMetadata {
+  source: 'STATIC_API';
+  promptType: AiStaticPromptType;
+  endpoint: string;
+  items?: Array<Record<string, unknown>>;
+  summary?: Record<string, number>;
+  total?: number;
+}
+
 export interface AiMessageMetadata {
   result?: Array<Record<string, unknown>>;
   awaitingClarification?: boolean;
+  staticResponse?: AiStaticResponseMetadata;
 }
 
 @Entity({ name: 'ai_messages' })

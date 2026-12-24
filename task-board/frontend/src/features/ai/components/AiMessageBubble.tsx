@@ -1,5 +1,6 @@
 import { HelpCircle, Sparkles, User } from 'lucide-react';
 import type { AiMessage } from '../types/ai.types';
+import { AiStaticResultView } from './AiStaticResultView';
 import { AiTaskResultCard } from './AiTaskResultCard';
 
 function formatMessageTime(value: string): string {
@@ -11,13 +12,18 @@ function formatMessageTime(value: string): string {
 export function AiMessageBubble({ message }: { message: AiMessage }) {
   const isUser = message.role === 'USER';
   const results = message.result ?? [];
+  const staticResponse =
+    !isUser && !message.awaitingClarification
+      ? message.staticResponse
+      : undefined;
   const showResults =
     !isUser && !message.awaitingClarification && results.length > 0;
+  const hasStructuredContent = showResults || Boolean(staticResponse);
   const timeLabel = formatMessageTime(message.createdAt);
 
   return (
     <div
-      className={`ai-msg ${isUser ? 'user' : 'assistant'} ${showResults ? 'has-results' : ''}`}
+      className={`ai-msg ${isUser ? 'user' : 'assistant'} ${hasStructuredContent ? 'has-results' : ''}`}
       data-role={message.role}
     >
       <div
@@ -37,6 +43,10 @@ export function AiMessageBubble({ message }: { message: AiMessage }) {
           )}
 
           <p className="ai-bubble-text">{message.content}</p>
+
+          {staticResponse && (
+            <AiStaticResultView response={staticResponse} />
+          )}
 
           {showResults && (
             <div className="ai-results">

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -15,6 +16,7 @@ import type { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard.js';
 import { TaskAgentService } from './agents/task-agent/task-agent.service.js';
 import { TaskInformationQueryDto } from './dtos/task-information-query.dto.js';
+import { RecordStaticPromptDto } from './dtos/record-static-prompt.dto.js';
 import { AiService } from './ai.service.js';
 
 interface AuthenticatedRequest extends Request {
@@ -36,6 +38,19 @@ export class AiController {
     @Req() request: AuthenticatedRequest,
     @Body() dto: TaskInformationQueryDto,
   ) {
+    if (dto.threadId) {
+      return this.aiService.withConversationLock(dto.threadId, () =>
+        this.executeQuery(request, dto),
+      );
+    }
+
+    return this.executeQuery(request, dto);
+  }
+
+  private async executeQuery(
+    request: AuthenticatedRequest,
+    dto: TaskInformationQueryDto,
+  ) {
     const conversation = await this.aiService.getOrCreateConversation(
       request.user.sub,
       dto.threadId,
@@ -50,10 +65,16 @@ export class AiController {
         conversation.threadId,
       );
 
+    const conversationContext = await this.aiService.getConversationContext(
+      request.user.sub,
+      conversation.threadId,
+    );
+
     const state = isAwaitingClarification
       ? await this.taskAgentService.resumeChat(
           conversation.threadId,
           dto.message,
+          conversationContext,
         )
       : await this.taskAgentService.invoke(
           request.user.sub,
@@ -63,6 +84,7 @@ export class AiController {
             organizationId: conversation.organizationId ?? undefined,
             projectId: conversation.projectId ?? undefined,
           },
+          conversationContext,
         );
 
     const awaitingClarification =
@@ -91,17 +113,27 @@ export class AiController {
     };
   }
 
+  @Post('static')
+  async recordStaticPrompt(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: RecordStaticPromptDto,
+  ) {
+    if (dto.threadId) {
+      return this.aiService.withConversationLock(dto.threadId, () =>
+        this.aiService.saveStaticInteraction(request.user.sub, dto),
+      );
+    }
+
+    return this.aiService.saveStaticInteraction(request.user.sub, dto);
+  }
+
   @Get('conversations')
   async listConversations(
     @Req() request: AuthenticatedRequest,
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.aiService.listConversations(
-      request.user.sub,
-      cursor,
-      limit,
-    );
+    return this.aiService.listConversations(request.user.sub, cursor, limit);
   }
 
   @Get('conversations/:threadId/messages')
@@ -119,11 +151,11 @@ export class AiController {
     );
   }
 
-  @Post('conversations/:threadId/end')
-  async endConversation(
+  @Delete('conversations/:threadId')
+  async deleteConversation(
     @Req() request: AuthenticatedRequest,
     @Param('threadId', new ParseUUIDPipe()) threadId: string,
   ) {
-    return this.aiService.endConversation(request.user.sub, threadId);
+    return this.aiService.deleteConversation(request.user.sub, threadId);
   }
 }

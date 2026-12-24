@@ -156,6 +156,7 @@ describe('OverallDashboardPage', () => {
 
     expect(screen.getByRole('region', { name: 'Organization activity' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Personal activity' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'AI Assistant' }).getAttribute('href')).toBe('/ai');
     expect(screen.getByText('ABC Company')).toBeTruthy();
     expect(screen.getByText('Ship Landing Page')).toBeTruthy();
     expect(screen.getByText('Read TypeScript Handbook')).toBeTruthy();

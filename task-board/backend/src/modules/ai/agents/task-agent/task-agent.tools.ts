@@ -6,7 +6,9 @@ export const TaskAgentState = new StateSchema({
 
   userPrompt: z.string(),
   aiResponse: z.string().default(''),
-  shouldContinue: z.boolean().default(false),
+  shouldContinue: z
+    .enum(['TASK_QUERY', 'CONTEXT_QUERY', 'GREETING', 'CLARIFY'])
+    .default('CLARIFY'),
   aiCallAttempt: z.number().default(0),
   clarifyQuery: z.string().default(''),
 

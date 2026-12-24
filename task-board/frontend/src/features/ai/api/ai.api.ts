@@ -1,10 +1,11 @@
 import { apiClient } from '../../../lib/api-client';
 import type {
   AiConversationsResponse,
-  AiEndConversationResponse,
   AiMessagesResponse,
   AiQueryRequest,
   AiQueryResponse,
+  AiRecordStaticPromptRequest,
+  AiRecordStaticPromptResponse,
 } from '../types/ai.types';
 
 function authHeaders(token: string | null | undefined): RequestInit | undefined {
@@ -14,6 +15,17 @@ function authHeaders(token: string | null | undefined): RequestInit | undefined 
 export const aiApi = {
   query(input: AiQueryRequest, token?: string | null) {
     return apiClient.post<AiQueryResponse>('/ai/query', input, authHeaders(token));
+  },
+
+  recordStaticPrompt(
+    input: AiRecordStaticPromptRequest,
+    token?: string | null,
+  ) {
+    return apiClient.post<AiRecordStaticPromptResponse>(
+      '/ai/static',
+      input,
+      authHeaders(token),
+    );
   },
 
   getConversations(
@@ -45,10 +57,9 @@ export const aiApi = {
     );
   },
 
-  endConversation(threadId: string, token?: string | null) {
-    return apiClient.post<AiEndConversationResponse>(
-      `/ai/conversations/${encodeURIComponent(threadId)}/end`,
-      undefined,
+  deleteConversation(threadId: string, token?: string | null) {
+    return apiClient.delete<{ message: string; threadId: string }>(
+      `/ai/conversations/${encodeURIComponent(threadId)}`,
       authHeaders(token),
     );
   },

@@ -55,6 +55,7 @@ button { cursor: pointer; }
   width: 32px; height: 32px; border-radius: 9px; background: var(--primary);
   display: inline-flex; align-items: center; justify-content: center; color: #fff;
 }
+.mobile-menu-toggle, .mobile-sidebar-close, .mobile-nav-backdrop { display: none; }
 .nav {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 10px; border-radius: 10px; font-size: 14px; font-weight: 500;
@@ -173,7 +174,58 @@ button { cursor: pointer; }
 @media (max-width: 1100px) { .board { grid-template-columns: repeat(2, minmax(240px, 1fr)); } }
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; }
-  .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 120;
+    width: min(300px, 88vw);
+    height: 100vh;
+    height: 100dvh;
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
+    box-shadow: 12px 0 36px rgba(27, 29, 42, 0.16);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0.22s ease;
+  }
+  .side.is-mobile-open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .mobile-sidebar-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+  }
+  .mobile-sidebar-close:hover { background: #F3F2EE; }
+  .mobile-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 38px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--muted-2);
+  }
+  .mobile-menu-toggle:hover { background: #FAFAF8; }
+  .mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    border: 0;
+    background: rgba(27, 29, 42, 0.38);
+    backdrop-filter: blur(1px);
+  }
   .main { padding: 16px; }
   .board { grid-template-columns: 1fr; }
 }

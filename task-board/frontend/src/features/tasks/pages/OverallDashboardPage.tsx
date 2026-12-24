@@ -9,6 +9,7 @@ import {
   FolderKanban,
   Search,
   Share2,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
@@ -274,6 +275,19 @@ export function OverallDashboardPage() {
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link
+            to="/ai"
+            className="btn-ghost"
+            style={{
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Sparkles size={15} />
+            AI Assistant
+          </Link>
           <Link to="/my-space" className="chip" style={{ textDecoration: 'none', fontWeight: 600 }}>
             My Space
           </Link>

@@ -3,6 +3,19 @@ import type { TaskPriority } from '../../tasks/types/task.types';
 
 export type AiMessageRole = 'USER' | 'ASSISTANT';
 
+export type AiStaticPromptType =
+  | 'SHOW_MY_TASKS'
+  | 'SHOW_MY_PROJECTS'
+  | 'SHOW_TODAYS_TASKS'
+  | 'SHOW_TASK_SUMMARY';
+
+export const STATIC_PROMPT_LABELS: Record<AiStaticPromptType, string> = {
+  SHOW_MY_TASKS: 'Show my tasks',
+  SHOW_MY_PROJECTS: 'Show my projects',
+  SHOW_TODAYS_TASKS: "Show today's tasks",
+  SHOW_TASK_SUMMARY: 'Show task summary',
+};
+
 export interface AiTaskResult {
   taskId: string;
   taskName: string;
@@ -17,6 +30,37 @@ export interface AiTaskResult {
   dueDate: string | null;
 }
 
+export interface AiProjectResult {
+  projectId: string;
+  projectName: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  workspaceType?: string | null;
+  description?: string | null;
+  status: string;
+  priority: TaskPriority;
+  dueDate: string | null;
+  boardCount?: number;
+  taskCount?: number;
+}
+
+export interface AiStaticResponseMetadata {
+  source: 'STATIC_API';
+  promptType: AiStaticPromptType;
+  endpoint: string;
+  items?: Array<Record<string, unknown>>;
+  summary?: Record<string, number>;
+  total?: number;
+}
+
+export interface AiRecordStaticPromptRequest {
+  threadId?: string;
+  promptType: AiStaticPromptType;
+  items?: Array<Record<string, unknown>>;
+  summary?: Record<string, number>;
+  total?: number;
+}
+
 export interface AiQueryRequest {
   message: string;
   threadId?: string;
@@ -29,7 +73,7 @@ export interface AiQueryResponse {
   aiResponse: string;
   awaitingClarification: boolean;
   result?: AiTaskResult[];
-  shouldContinue?: boolean;
+  shouldContinue?: 'TASK_QUERY' | 'CONTEXT_QUERY' | 'GREETING' | 'CLARIFY';
   aiCallAttempt?: number;
 }
 
@@ -40,11 +84,17 @@ export interface AiMessage {
   createdAt: string;
   result?: AiTaskResult[];
   awaitingClarification?: boolean;
+  staticResponse?: AiStaticResponseMetadata;
+}
+
+export interface AiRecordStaticPromptResponse {
+  threadId: string;
+  userMessage: AiMessage;
+  assistantMessage: AiMessage;
 }
 
 export interface AiMessagesResponse {
   threadId: string;
-  endedAt: string | null;
   data: AiMessage[];
   nextCursor: string | null;
   hasMore: boolean;
@@ -55,7 +105,6 @@ export interface AiConversationSummary {
   title: string;
   preview: string;
   lastActiveAt: string;
-  endedAt: string | null;
   createdAt: string;
 }
 
@@ -63,9 +112,4 @@ export interface AiConversationsResponse {
   data: AiConversationSummary[];
   nextCursor: string | null;
   hasMore: boolean;
-}
-
-export interface AiEndConversationResponse {
-  threadId: string;
-  endedAt: string;
 }
