@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 
 import type { Request } from 'express';
 
@@ -34,6 +35,7 @@ export class AiController {
   ) {}
 
   @Post('query')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   async query(
     @Req() request: AuthenticatedRequest,
     @Body() dto: TaskInformationQueryDto,
@@ -114,6 +116,7 @@ export class AiController {
   }
 
   @Post('static')
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
   async recordStaticPrompt(
     @Req() request: AuthenticatedRequest,
     @Body() dto: RecordStaticPromptDto,
@@ -128,6 +131,7 @@ export class AiController {
   }
 
   @Get('conversations')
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
   async listConversations(
     @Req() request: AuthenticatedRequest,
     @Query('cursor') cursor?: string,
@@ -137,6 +141,7 @@ export class AiController {
   }
 
   @Get('conversations/:threadId/messages')
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
   async getMessages(
     @Req() request: AuthenticatedRequest,
     @Param('threadId', new ParseUUIDPipe()) threadId: string,
@@ -152,6 +157,7 @@ export class AiController {
   }
 
   @Delete('conversations/:threadId')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   async deleteConversation(
     @Req() request: AuthenticatedRequest,
     @Param('threadId', new ParseUUIDPipe()) threadId: string,

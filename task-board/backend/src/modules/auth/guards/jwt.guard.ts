@@ -13,9 +13,13 @@ export class JwtGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const authHeader = request.headers.authorization;
-    if (!authHeader) throw new UnauthorizedException('header is missing');
+    if (typeof authHeader !== 'string') {
+      throw new UnauthorizedException('Bearer token is required');
+    }
 
-    const token = authHeader.split(' ')[1];
+    const match = /^Bearer\s+([^\s]+)$/i.exec(authHeader.trim());
+    if (!match?.[1]) throw new UnauthorizedException('Bearer token is required');
+    const token = match[1];
     try {
       const payload = await this.jwtService.verifyAsync(token);
       request.user = payload;

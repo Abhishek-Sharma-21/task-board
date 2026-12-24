@@ -24,7 +24,11 @@ export interface AiConversationContext {
 export type TaskAgentStatus =
   'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
 
-export type TaskAgentDateFilter = 'TODAY' | 'TOMORROW' | 'OVERDUE' | string;
+export type TaskAgentDateFilter =
+  | 'TODAY'
+  | 'TOMORROW'
+  | 'OVERDUE'
+  | `${number}-${number}-${number}`;
 
 export interface TaskAgentFilter {
   workspaceType?: TaskAgentWorkspace;

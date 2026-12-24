@@ -71,7 +71,7 @@ export class OrganizationsController {
   @Patch(':id')
   @UseGuards(JwtGuard)
   public async updateOrganization(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Body() dto: UpdateOrganizationDto,
     @Req() request: AuthenticatedRequest,
   ) {
@@ -85,7 +85,7 @@ export class OrganizationsController {
   @Delete(':id')
   @UseGuards(JwtGuard)
   public async deleteOrganization(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.organizationsService.deleteOrganization(
@@ -97,7 +97,7 @@ export class OrganizationsController {
   @Get(':id')
   @UseGuards(JwtGuard)
   public async getOrganizationDetails(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.organizationsService.getOrganizationDetails(
@@ -109,7 +109,7 @@ export class OrganizationsController {
   @Get(':id/members')
   @UseGuards(JwtGuard)
   public async getOrganizationMembers(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Req() request: AuthenticatedRequest,
     @Query() query: GetOrganizationMembersQueryDto,
   ) {
@@ -137,8 +137,8 @@ export class OrganizationsController {
   @Patch(':id/members/:memberId')
   @UseGuards(JwtGuard)
   public async updateOrganizationMemberRole(
-    @Param('id') organizationId: string,
-    @Param('memberId') memberId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
     @Body() dto: UpdateOrganizationMemberRoleDto,
     @Req() request: AuthenticatedRequest,
   ) {
@@ -153,8 +153,8 @@ export class OrganizationsController {
   @Delete(':id/members/:memberId')
   @UseGuards(JwtGuard)
   public async removeOrganizationMember(
-    @Param('id') organizationId: string,
-    @Param('memberId') memberId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.organizationsService.removeOrganizationMember(
@@ -167,7 +167,7 @@ export class OrganizationsController {
   @Delete(':id/leave')
   @UseGuards(JwtGuard)
   public async leaveOrganization(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.organizationsService.leaveOrganization(
@@ -179,7 +179,7 @@ export class OrganizationsController {
   @Patch(':id/transfer-ownership')
   @UseGuards(JwtGuard)
   public async transferOrganizationOwnership(
-    @Param('id') organizationId: string,
+    @Param('id', ParseUUIDPipe) organizationId: string,
     @Body() dto: TransferOrganizationOwnershipDto,
     @Req() request: AuthenticatedRequest,
   ) {

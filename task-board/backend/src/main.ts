@@ -3,25 +3,21 @@ import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module.js';
 import { appConfig } from './config/app.config.js';
+import { getAllowedOrigins } from './config/origin-policy.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.disable('x-powered-by');
+  app.use((_request: unknown, response: { setHeader: (name: string, value: string) => void }, next: () => void) => {
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.setGlobalPrefix('api');
-  const splitOrigins = (value?: string) =>
-    value
-      ? value
-          .split(',')
-          .map((origin) => origin.trim())
-          .filter(Boolean)
-      : [];
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:5175',
-    ...splitOrigins(process.env.CORS_ORIGIN),
-    ...splitOrigins(process.env.FRONTEND_URL),
-  ];
-  app.enableCors({ origin: allowedOrigins, credentials: true });
+  app.enableCors({ origin: getAllowedOrigins(), credentials: true });
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({

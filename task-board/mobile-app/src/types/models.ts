@@ -5,6 +5,73 @@ export type ProjectStatus = 'Planning' | 'Active' | 'On Hold' | 'Completed' | 'C
 export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
 export type BoardColumnType = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CUSTOM';
 
+export interface AiTaskResult {
+  taskId: string;
+  taskName: string;
+  projectName: string | null;
+  projectId?: string | null;
+  boardId?: string | null;
+  organizationId?: string | null;
+  organizationName?: string | null;
+  workspaceType?: WorkspaceType | null;
+  priority: TaskPriority | null;
+  status: BoardColumnType | null;
+  dueDate: string | null;
+}
+
+export interface AiQueryInput {
+  message: string;
+  threadId?: string;
+  organizationId?: string;
+  projectId?: string;
+}
+
+export interface AiQueryResponse {
+  threadId: string;
+  aiResponse: string;
+  awaitingClarification: boolean;
+  result?: AiTaskResult[];
+}
+
+export type AiStaticPromptType =
+  | 'SHOW_MY_TASKS'
+  | 'SHOW_MY_PROJECTS'
+  | 'SHOW_TODAYS_TASKS'
+  | 'SHOW_TASK_SUMMARY';
+
+export interface AiStaticResponseMetadata {
+  source: 'STATIC_API';
+  promptType: AiStaticPromptType;
+  endpoint: string;
+  items?: Record<string, unknown>[];
+  summary?: Record<string, number>;
+  total?: number;
+}
+
+export interface AiRecordStaticPromptResponse {
+  threadId: string;
+  userMessage: AiMessage;
+  assistantMessage: AiMessage;
+}
+
+export interface AiConversationSummary {
+  threadId: string;
+  title: string;
+  preview: string;
+  lastActiveAt: string;
+  createdAt: string;
+}
+
+export interface AiMessage {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  createdAt: string;
+  result?: AiTaskResult[];
+  awaitingClarification?: boolean;
+  staticResponse?: AiStaticResponseMetadata;
+}
+
 export interface AuthUser {
   id: string;
   name: string;

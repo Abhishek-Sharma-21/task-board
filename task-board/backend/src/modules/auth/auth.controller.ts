@@ -1,5 +1,6 @@
 ﻿import {
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Body,
@@ -17,23 +18,29 @@ import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { AuthService } from './auth.service.js';
 import { JwtGuard } from './guards/jwt.guard.js';
 import { refreshTokenExpiry } from '../../utils/generate-refresh-token-expiry.js';
+import { isAllowedBrowserOrigin } from '../../config/origin-policy.js';
+import { RefreshDto } from './dto/refresh-token.dto.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
-const REFRESH_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? ('none' as const) : ('lax' as const),
-  path: '/',
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-};
+export function getRefreshCookieOptions(production = isProduction) {
+  return {
+    httpOnly: true,
+    secure: production,
+    sameSite: production ? ('none' as const) : ('lax' as const),
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
+const REFRESH_COOKIE_OPTIONS = getRefreshCookieOptions();
 
 /** Mobile clients cannot rely on cookies surviving app restarts (React Native
  *  keeps its cookie jar in memory only), so they opt in via this header to
  *  receive/present the rotating refresh token in SecureStore via the body.
  *  Browser clients never send it and keep the httpOnly-cookie flow. */
 function isMobileClient(request: Request): boolean {
-  return request.headers['x-mobile-client'] === '1';
+  return request.headers['x-mobile-client'] === '1' && !request.headers.origin;
 }
 
 @Controller('auth')
@@ -47,6 +54,10 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
     @Body() signInDto: SignInDto,
   ) {
+    if (!isMobileClient(request) && !isAllowedBrowserOrigin(request.headers.origin)) {
+      throw new ForbiddenException('Untrusted browser origin');
+    }
+
     const result = await this.authService.signin(signInDto);
 
     if ('requiresEmailVerification' in result) {
@@ -86,20 +97,21 @@ export class AuthController {
   }
 
   @Post('logout')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   async logout(
     @Res({ passthrough: true }) response: Response,
     @Req() request: Request,
-    @Body() body?: { refreshToken?: string },
+    @Body() body?: RefreshDto,
   ) {
     const refreshToken =
       body?.refreshToken ?? request.cookies?.['task-board_refreshToken'];
 
-    response.clearCookie('task-board_refreshToken', {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-    });
+    if (!body?.refreshToken && refreshToken && !isAllowedBrowserOrigin(request.headers.origin)) {
+      throw new ForbiddenException('Untrusted browser origin');
+    }
+
+    const { maxAge: _maxAge, ...clearCookieOptions } = REFRESH_COOKIE_OPTIONS;
+    response.clearCookie('task-board_refreshToken', clearCookieOptions);
 
     return this.authService.logout(refreshToken);
   }
@@ -109,11 +121,15 @@ export class AuthController {
   async refreshToken(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-    @Body() body?: { refreshToken?: string },
+    @Body() body?: RefreshDto,
   ) {
     // 1. Get refresh token from body (mobile SecureStore) or cookie (web)
     const refreshToken =
       body?.refreshToken ?? request.cookies?.['task-board_refreshToken'];
+
+    if (!body?.refreshToken && refreshToken && !isAllowedBrowserOrigin(request.headers.origin)) {
+      throw new ForbiddenException('Untrusted browser origin');
+    }
 
     if (!refreshToken) {
       throw new UnauthorizedException('Invalid or expired refresh token');
@@ -138,9 +154,7 @@ export class AuthController {
     // token in the body so they can persist it in SecureStore.
     return {
       accessToken: result.accessToken,
-      ...(isMobileClient(request) || body?.refreshToken
-        ? { refreshToken: result.refreshToken }
-        : {}),
+      ...(isMobileClient(request) ? { refreshToken: result.refreshToken } : {}),
     };
   }
 

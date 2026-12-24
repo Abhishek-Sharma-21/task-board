@@ -377,7 +377,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       role: message.role,
       content: message.content,
       createdAt: message.createdAt,
-      ...(message.metadata ?? {}),
+      ...message.metadata,
     };
   }
 
@@ -665,7 +665,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         role: message.role,
         content: message.content,
         createdAt: message.createdAt,
-        ...(message.metadata ?? {}),
+        ...message.metadata,
       })),
       nextCursor:
         hasMore && oldestMessage ? this.encodeCursor(oldestMessage) : null,

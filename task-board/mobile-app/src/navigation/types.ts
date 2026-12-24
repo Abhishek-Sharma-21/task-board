@@ -9,9 +9,7 @@ export type AuthStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Projects: undefined;
-  // AI Assistant: disabled for now (feature planned for a future release).
-  // To re-enable: restore `AiAssistant: undefined;` here and the Tab.Screen
-  // in RootNavigator.tsx — AiAssistantScreen.tsx is kept intact.
+  AiAssistant: undefined;
   Notifications: undefined;
   Profile: undefined;
 };

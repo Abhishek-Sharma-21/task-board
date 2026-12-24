@@ -21,6 +21,7 @@ import {
   UpdatePersonalNotificationPreferencesDto,
 } from './dto/notification-settings.dto.js';
 import { NotificationsService } from './notifications.service.js';
+import { RegisterPushTokenDto } from './dto/register-push-token.dto.js';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -144,7 +145,7 @@ export class NotificationsController {
   @Post('notifications/push-token')
   async registerPushToken(
     @Req() req: AuthenticatedRequest,
-    @Body() dto: { token: string; platform: 'ios' | 'android' },
+    @Body() dto: RegisterPushTokenDto,
   ) {
     return this.notificationsService.registerPushToken(req.user.sub, dto.token, dto.platform);
   }

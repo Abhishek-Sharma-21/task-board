@@ -12,6 +12,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 
@@ -24,6 +25,37 @@ import {
 interface AuthenticatedRequest extends Request {
   user: {
     sub: string;
+  };
+}
+
+const SAFE_INLINE_MIME_TYPES = new Set([
+  'image/gif',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+export function getDownloadResponseHeaders(
+  mimeType: string,
+  originalName: string,
+  requestInline: boolean,
+) {
+  const normalizedMimeType = mimeType.trim().toLowerCase();
+  const validMimeType = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(
+    normalizedMimeType,
+  );
+  const safeMimeType = validMimeType
+    ? normalizedMimeType
+    : 'application/octet-stream';
+  const dispositionType =
+    requestInline && SAFE_INLINE_MIME_TYPES.has(safeMimeType)
+      ? 'inline'
+      : 'attachment';
+  const safeName = originalName.replace(/["\\\r\n]/g, '_');
+
+  return {
+    contentType: safeMimeType,
+    contentDisposition: `${dispositionType}; filename="${safeName}"`,
   };
 }
 
@@ -50,6 +82,7 @@ export class ProjectFilesController {
   }
 
   @Post()
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -77,15 +110,17 @@ export class ProjectFilesController {
       request.user.sub,
     );
 
-    const dispositionType = inline === '1' ? 'inline' : 'attachment';
-    const safeName = file.originalName.replace(/["\\\r\n]/g, '_');
-
-    response.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-    response.setHeader('Content-Length', String(buffer.length));
-    response.setHeader(
-      'Content-Disposition',
-      `${dispositionType}; filename="${safeName}"`,
+    const headers = getDownloadResponseHeaders(
+      file.mimeType || 'application/octet-stream',
+      file.originalName,
+      inline === '1',
     );
+
+    response.setHeader('Content-Type', headers.contentType);
+    response.setHeader('Content-Length', String(buffer.length));
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    response.setHeader('Content-Disposition', headers.contentDisposition);
     response.send(buffer);
   }
 

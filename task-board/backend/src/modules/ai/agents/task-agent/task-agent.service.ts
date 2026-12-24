@@ -12,6 +12,7 @@ import { TasksService } from '../../../tasks/tasks.service.js';
 import { WorkspaceType } from '../../../organizations/entities/organization.entity.js';
 import { TaskPriority } from '../../../tasks/entities/task.entity.js';
 import { BoardColumnType } from '../../../boards/entities/board-column.entity.js';
+import { appConfig } from '../../../../config/app.config.js';
 
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { RunnableConfig } from '@langchain/core/runnables';
@@ -25,6 +26,7 @@ const TASK_STATUSES = [
   'CUSTOM',
 ] as const;
 const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'] as const;
+const MAX_TASK_QUERY_LENGTH = 200;
 const SHOULD_CONTINUE_VALUES = [
   'TASK_QUERY',
   'CONTEXT_QUERY',
@@ -35,6 +37,31 @@ const EMPTY_CONVERSATION_CONTEXT: AiConversationContext = {
   history: [],
   structuredContext: [],
 };
+
+const SIMPLE_DATE_FILTERS = new Set(['TODAY', 'TOMORROW', 'OVERDUE']);
+
+function isValidDateFilter(value: string): boolean {
+  if (SIMPLE_DATE_FILTERS.has(value)) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function dateKey(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    const dateOnly = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value)?.[1];
+    if (dateOnly && isValidDateFilter(dateOnly)) return dateOnly;
+  }
+
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function pickEnum<T extends string>(
   value: unknown,
@@ -55,7 +82,7 @@ export class TaskAgentService {
     temperature: 0.7,
   });
   private checkpointer = PostgresSaver.fromConnString(
-    process.env.DATABASE_URL!,
+    appConfig.databaseUrl,
   );
   constructor(private readonly tasksService: TasksService) {
     this.graph = new StateGraph(TaskAgentState)
@@ -345,25 +372,48 @@ shouldContinue must be one of the exact string values below. Never return a bool
       };
     }
 
+    const rawDateFilter = parsedContent.dateFilter;
+    if (
+      typeof rawDateFilter === 'string' &&
+      rawDateFilter.length > 0 &&
+      !isValidDateFilter(rawDateFilter)
+    ) {
+      return {
+        shouldContinue: 'CLARIFY' as const,
+        taskQuery: '',
+        workspaceType: 'ALL' as const,
+        taskStatus: null,
+        priority: null,
+        dateFilter: null,
+        aiResponse:
+          'I could not understand that due date. Please use today, tomorrow, overdue, or a date in YYYY-MM-DD format.',
+      };
+    }
+
     return {
       shouldContinue: 'TASK_QUERY' as const,
       taskQuery:
         typeof parsedContent.taskQuery === 'string'
-          ? parsedContent.taskQuery
+          ? parsedContent.taskQuery.trim().slice(0, MAX_TASK_QUERY_LENGTH)
           : '',
       workspaceType:
         pickEnum(parsedContent.workspaceType, WORKSPACE_TYPES) ?? 'ALL',
       taskStatus: pickEnum(parsedContent.taskStatus, TASK_STATUSES),
       priority: pickEnum(parsedContent.priority, PRIORITIES),
-      dateFilter:
-        typeof parsedContent.dateFilter === 'string'
-          ? parsedContent.dateFilter
-          : null,
+      dateFilter: typeof rawDateFilter === 'string' ? rawDateFilter : null,
       aiResponse: '',
     };
   }
 
   async actionExecution(state: TaskAgentStateType) {
+    if (state.dateFilter && !isValidDateFilter(state.dateFilter)) {
+      return {
+        result: [],
+        aiResponse:
+          'I could not understand that due date. Please use today, tomorrow, overdue, or a date in YYYY-MM-DD format.',
+      };
+    }
+
     const filter: NonNullable<Parameters<TasksService['getMyTasks']>[1]> = {
       workspaceType:
         state.workspaceType === 'PERSONAL'
@@ -389,38 +439,34 @@ shouldContinue must be one of the exact string values below. Never return a bool
     if (state.workspaceType === 'PROJECT' && state.projectId) {
       tasks = tasks.filter((task) => task.projectId === state.projectId);
     }
+    const todayKey = dateKey(new Date())!;
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowKey = dateKey(tomorrow)!;
     const filteredTasks = tasks.filter((task) => {
       if (!state.dateFilter) return true;
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const dueDate = task.dueDate ? new Date(task.dueDate) : null;
+      const dueDateKey = dateKey(task.dueDate);
 
       if (state.dateFilter === 'OVERDUE') {
         return (
-          dueDate &&
-          dueDate < today &&
+          dueDateKey !== null &&
+          dueDateKey < todayKey &&
           task.columnType !== BoardColumnType.DONE &&
           !task.completedAt
         );
       }
 
-      if (!dueDate) return false;
+      if (!dueDateKey) return false;
 
       if (state.dateFilter === 'TODAY') {
-        return dueDate.toDateString() === today.toDateString();
+        return dueDateKey === todayKey;
       }
 
       if (state.dateFilter === 'TOMORROW') {
-        const tomorrow = new Date(today);
-        tomorrow.setDate(today.getDate() + 1);
-        return dueDate.toDateString() === tomorrow.toDateString();
+        return dueDateKey === tomorrowKey;
       }
 
-      return (
-        dueDate.toDateString() === new Date(state.dateFilter).toDateString()
-      );
+      return dueDateKey === state.dateFilter;
     });
 
     const result = filteredTasks.slice(0, 20).map((task) => ({

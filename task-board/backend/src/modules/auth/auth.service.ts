@@ -274,17 +274,14 @@ export class AuthService {
   public async resendVerificationOtp(dto: ResendVerificationDto) {
     const email = dto.email.trim().toLowerCase();
     const user = await this.userRepo.findOne({ where: { email } });
+    const genericResponse = {
+      message: 'If the account exists and is unverified, a new verification OTP has been sent.',
+    };
 
-    if (!user) {
-      return { message: 'If the account exists and is unverified, a new OTP has been sent.' };
-    }
+    if (!user || user.isEmailVerified) return genericResponse;
 
-    if (user.isEmailVerified) {
-      return { message: 'Email is already verified' };
-    }
-
-    await this.issueVerificationOtp(user);
-    return { message: 'Verification OTP sent to your email.' };
+    await this.issueVerificationOtpIfNeeded(user);
+    return genericResponse;
   }
 
   // LOGOUT
@@ -354,13 +351,17 @@ export class AuthService {
     const newRefreshToken = generateRefreshToken();
     const expiresAt = refreshTokenExpiry();
 
-    await this.refreshRepo.update(
-      { id: token.id },
+    const rotation = await this.refreshRepo.update(
+      { id: token.id, tokenHash: hashed },
       {
         tokenHash: hashRefreshToken(newRefreshToken),
         expiresAt,
       },
     );
+
+    if ((rotation.affected ?? 0) !== 1) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
 
     return {
       accessToken: newAccessToken,

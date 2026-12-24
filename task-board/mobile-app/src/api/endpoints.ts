@@ -1,6 +1,12 @@
 import { apiClient } from './client';
 import type {
   AuthUser,
+  AiQueryInput,
+  AiQueryResponse,
+  AiConversationSummary,
+  AiMessage,
+  AiRecordStaticPromptResponse,
+  AiStaticPromptType,
   BoardWithColumns,
   ChatMessage,
   DashboardOverviewResponse,
@@ -61,6 +67,38 @@ export const authApi = {
     return apiClient.post<{ message: string }>(
       '/auth/logout',
       refreshToken ? { refreshToken } : undefined,
+    );
+  },
+};
+
+export const aiApi = {
+  query(input: AiQueryInput) {
+    return apiClient.post<AiQueryResponse>('/ai/query', input);
+  },
+  recordStaticPrompt(input: {
+    threadId?: string;
+    promptType: AiStaticPromptType;
+    items?: Record<string, unknown>[];
+    summary?: Record<string, number>;
+    total?: number;
+  }) {
+    return apiClient.post<AiRecordStaticPromptResponse>('/ai/static', input);
+  },
+  getConversations(limit = 30, cursor?: string | null) {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set('cursor', cursor);
+    return apiClient.get<{ data: AiConversationSummary[]; nextCursor: string | null; hasMore: boolean }>(
+      `/ai/conversations?${query.toString()}`,
+    );
+  },
+  getMessages(threadId: string, limit = 50) {
+    return apiClient.get<{ threadId: string; data: AiMessage[]; nextCursor: string | null; hasMore: boolean }>(
+      `/ai/conversations/${encodeURIComponent(threadId)}/messages?limit=${limit}`,
+    );
+  },
+  deleteConversation(threadId: string) {
+    return apiClient.delete<{ message: string; threadId: string }>(
+      `/ai/conversations/${encodeURIComponent(threadId)}`,
     );
   },
 };

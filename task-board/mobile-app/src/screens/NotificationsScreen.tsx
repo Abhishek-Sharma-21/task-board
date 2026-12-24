@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Bell,
   CheckSquare,
+  CheckCheck,
   MessageSquare,
   RefreshCw,
   Settings,
@@ -149,16 +150,6 @@ export function NotificationsScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Notifications</Text>
         <View style={styles.headerActions}>
-          {unreadCount > 0 ? (
-            <TouchableOpacity
-              onPress={() => clearAllNotifications()}
-              style={styles.clearBtn}
-              accessible
-              accessibilityLabel="Clear all notifications"
-            >
-              <Trash2 size={18} color={colors.danger} />
-            </TouchableOpacity>
-          ) : null}
           <TouchableOpacity
             onPress={() => navigation.navigate('Settings')}
             style={styles.gearBtn}
@@ -186,12 +177,31 @@ export function NotificationsScreen() {
           })}
         </View>
 
-        {unreadCount > 0 ? (
-          <TouchableOpacity onPress={markAllNotificationsRead}>
-            <Text style={styles.markAllText}>Mark all read</Text>
-          </TouchableOpacity>
-        ) : null}
       </View>
+
+      {notifications.length > 0 ? (
+        <View style={styles.bulkActions}>
+          <TouchableOpacity
+            onPress={() => void markAllNotificationsRead()}
+            disabled={unreadCount === 0}
+            style={[styles.bulkActionButton, unreadCount === 0 && styles.bulkActionDisabled]}
+            accessibilityRole="button"
+            accessibilityLabel="Mark all notifications as read"
+          >
+            <CheckCheck size={16} color={unreadCount === 0 ? colors.textMuted : colors.primary} />
+            <Text style={[styles.bulkActionText, unreadCount === 0 && styles.bulkActionTextDisabled]}>Mark all read</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void clearAllNotifications()}
+            style={styles.bulkActionButton}
+            accessibilityRole="button"
+            accessibilityLabel="Clear all notifications"
+          >
+            <Trash2 size={16} color={colors.danger} />
+            <Text style={[styles.bulkActionText, { color: colors.danger }]}>Clear all</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {loading && notifications.length === 0 ? (
         <View style={{ flex: 1 }}>
@@ -241,12 +251,6 @@ function createStyles(c: ThemeColors) {
     alignItems: 'center',
     gap: 10,
   },
-  clearBtn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: {
     fontSize: 24,
     fontWeight: '800',
@@ -294,6 +298,36 @@ function createStyles(c: ThemeColors) {
     fontSize: 12,
     fontWeight: '700',
     color: c.primary,
+  },
+  bulkActions: {
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  bulkActionButton: {
+    minHeight: 36,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  bulkActionDisabled: {
+    opacity: 0.55,
+  },
+  bulkActionText: {
+    color: c.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  bulkActionTextDisabled: {
+    color: c.textMuted,
   },
   listBody: {
     paddingHorizontal: 18,

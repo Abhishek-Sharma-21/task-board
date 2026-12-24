@@ -2,7 +2,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Bell, Folder, Home, User } from 'lucide-react-native';
+import { Bell, Folder, Home, Sparkles, User } from 'lucide-react-native';
 import { useAuthStore } from '../store/auth.store';
 import { useWorkspaceStore } from '../store/workspace.store';
 import { useTheme } from '../theme/ThemeContext';
@@ -25,6 +25,7 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { NotificationSettingsScreen } from '../screens/NotificationSettingsScreen';
 import { MyProfileScreen } from '../screens/MyProfileScreen';
+import { AiAssistantScreen } from '../screens/AiAssistantScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const AppStack = createNativeStackNavigator<AppStackParamList>();
@@ -69,9 +70,14 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Folder size={size - 2} color={color} />,
         }}
       />
-      {/* AI Assistant tab disabled for now — re-add the Tab.Screen below
-          (name="AiAssistant", Bot icon) plus its route type to re-enable.
-          AiAssistantScreen.tsx is kept for the future release. */}
+      <Tab.Screen
+        name="AiAssistant"
+        component={AiAssistantScreen}
+        options={{
+          title: 'AI Assistant',
+          tabBarIcon: ({ color, size }) => <Sparkles size={size - 2} color={color} />,
+        }}
+      />
       <Tab.Screen
         name="Notifications"
         component={NotificationsScreen}
