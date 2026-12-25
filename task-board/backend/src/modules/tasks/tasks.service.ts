@@ -413,6 +413,97 @@ export class TasksService {
     };
   }
 
+  /** Read-only board and column lookup for validating an AI task draft. */
+  async getTaskDraftBoardOptions(projectId: string, userId: string) {
+    await this.resolveProjectWriteAccess(projectId, userId);
+
+    const boards = await this.boardRepo.find({
+      where: { projectId },
+      order: { position: 'ASC', createdAt: 'DESC' },
+    });
+    if (boards.length === 0) return [];
+
+    const columns = await this.boardColumnRepo.find({
+      where: { boardId: In(boards.map((board) => board.id)) },
+      order: { position: 'ASC' },
+    });
+
+    return boards.map((board) => ({
+      id: board.id,
+      name: board.name,
+      isDefault: board.isDefault,
+      columns: columns
+        .filter((column) => column.boardId === board.id)
+        .map((column) => ({
+          id: column.id,
+          name: column.name,
+          type: column.type,
+        })),
+    }));
+  }
+
+  /** Resolve an exact project name to projects the user is allowed to edit. */
+  async findWritableProjectsByName(
+    projectName: string,
+    userId: string,
+    organizationId?: string,
+  ) {
+    const normalizedName = projectName.trim().toLowerCase();
+    if (!normalizedName) return [];
+
+    let candidates: Project[];
+    if (typeof this.projectRepo.createQueryBuilder === 'function') {
+      const query = this.projectRepo
+        .createQueryBuilder('project')
+        .where('LOWER(project.name) = :projectName', {
+          projectName: normalizedName,
+        });
+      if (organizationId) {
+        query.andWhere('project.organizationId = :organizationId', {
+          organizationId,
+        });
+      }
+      candidates = await query.take(25).getMany();
+    } else {
+      candidates = await this.projectRepo.find({
+        ...(organizationId ? { where: { organizationId } } : {}),
+        take: 500,
+      });
+      candidates = candidates.filter(
+        (project) => project.name.trim().toLowerCase() === normalizedName,
+      );
+    }
+
+    const writableProjects: Array<{
+      id: string;
+      name: string;
+      organizationId: string;
+    }> = [];
+    for (const project of candidates) {
+      try {
+        const writableProject = await this.resolveProjectWriteAccess(
+          project.id,
+          userId,
+        );
+        writableProjects.push({
+          id: writableProject.id,
+          name: writableProject.name,
+          organizationId: writableProject.organizationId,
+        });
+      } catch (error) {
+        if (
+          error instanceof ForbiddenException ||
+          error instanceof NotFoundException
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    return writableProjects;
+  }
+
   // --- Cross-project tasks & workspace dashboard for current user ---
 
   private async fetchFilteredOrgMemberships(
