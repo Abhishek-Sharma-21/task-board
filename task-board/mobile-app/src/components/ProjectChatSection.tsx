@@ -13,7 +13,7 @@ import {
 import { Check, Pencil, Send, Trash2, X } from 'lucide-react-native';
 import { AvatarCircle, formatRelativeTime } from './Common';
 import { ChatSkeleton } from './Skeleton';
-import { useProjectChat } from '../hooks/useProjectChat';
+import type { useProjectChat } from '../hooks/useProjectChat';
 import { useAuthStore } from '../store/auth.store';
 import { CARD_SHADOW, RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
@@ -26,7 +26,11 @@ function isWithinActionWindow(message: ChatMessage): boolean {
   return !Number.isNaN(createdAt) && Date.now() - createdAt <= MESSAGE_ACTION_WINDOW_MS;
 }
 
-export function ProjectChatSection({ projectId }: { projectId: string }) {
+export function ProjectChatSection({
+  chat,
+}: {
+  chat: ReturnType<typeof useProjectChat>;
+}) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const user = useAuthStore((s) => s.user);
@@ -40,13 +44,12 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
     sendMessage,
     editMessage,
     deleteMessage,
-  } = useProjectChat(projectId);
+  } = chat;
   const [text, setText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionTarget, setActionTarget] = useState<ChatMessage | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
   const cancelEdit = () => {
     setEditingId(null);
     setText('');
@@ -139,6 +142,11 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                 />
               ) : null}
               <TouchableOpacity
+                accessibilityRole={own ? 'button' : undefined}
+                accessibilityLabel={
+                  own ? `Your message: ${message.body}. Long press for message options.` : undefined
+                }
+                accessibilityHint={own ? 'Long press to edit or delete this message' : undefined}
                 activeOpacity={own && !isDeleted ? 0.85 : 1}
                 disabled={!own || isDeleted}
                 onLongPress={() => {
@@ -176,7 +184,13 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
       {editingId ? (
         <View style={styles.editingBar}>
           <Text style={styles.editingText}>Editing message</Text>
-          <TouchableOpacity onPress={cancelEdit} disabled={savingEdit} hitSlop={8}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Cancel message edit"
+            onPress={cancelEdit}
+            disabled={savingEdit}
+            hitSlop={8}
+          >
             <X size={17} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -186,6 +200,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
         <TextInput
           value={text}
           onChangeText={setText}
+          accessibilityLabel={editingId ? 'Edit project chat message' : 'Message this project'}
           placeholder={editingId ? 'Edit message...' : 'Message this project...'}
           placeholderTextColor={colors.textMuted}
           multiline
@@ -193,6 +208,8 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
           style={styles.input}
         />
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={editingId ? 'Save edited message' : 'Send message'}
           activeOpacity={0.85}
           onPress={() => void handleSend()}
           disabled={!canSend}
@@ -270,6 +287,7 @@ function createStyles(c: ThemeColors) {
   return StyleSheet.create({
     wrap: {
       marginTop: 14,
+      flex: 1,
     },
     statusRow: {
       flexDirection: 'row',
@@ -353,10 +371,12 @@ function createStyles(c: ThemeColors) {
       color: c.danger,
     },
     emptyCard: {
+      flex: 1,
       backgroundColor: c.surface,
       borderRadius: RADIUS.lg,
       padding: 18,
       alignItems: 'center',
+      justifyContent: 'center',
     },
     emptyText: {
       fontSize: 13,
@@ -367,6 +387,7 @@ function createStyles(c: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: 8,
+      marginTop: 'auto',
       backgroundColor: c.surface,
       borderRadius: RADIUS.lg,
       borderWidth: 1,

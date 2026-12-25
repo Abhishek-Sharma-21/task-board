@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,16 +14,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronRight, Folder, MoreVertical, Pencil, Plus, UserPlus } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { projectsApi, tasksApi } from '../api/endpoints';
+import { notificationsApi, projectsApi, tasksApi } from '../api/endpoints';
 import {
   AvatarCircle,
   formatDueShort,
+  formatRelativeTime,
   getPriorityMeta,
   InputField,
+  OfflineStatusBanner,
   PrimaryButton,
   ScreenHeader,
 } from '../components/Common';
 import { ProjectChatSection } from '../components/ProjectChatSection';
+import { useProjectChat } from '../hooks/useProjectChat';
 import { runSwr, useSummaryCacheStore } from '../lib/swr-cache';
 import {
   MembersListSkeleton,
@@ -29,6 +35,8 @@ import {
 } from '../components/Skeleton';
 import { QuickCreateTaskModal } from '../components/QuickCreateTaskModal';
 import { useWorkspaceStore } from '../store/workspace.store';
+import { useAuthStore } from '../store/auth.store';
+import { readOfflineProject, readQueuedTaskEdits, writeOfflineProject } from '../lib/offline-storage';
 import { CARD_SHADOW, RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
 import type { AppStackParamList } from '../navigation/types';
@@ -47,7 +55,18 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
   const { projectId } = route.params;
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { projects, tasks: storeTasks, toggleTaskDone, loadAll } = useWorkspaceStore();
+  const {
+    projects,
+    tasks: storeTasks,
+    toggleTaskDone,
+    loadAll,
+    refreshing: workspaceRefreshing,
+    error: workspaceError,
+    online,
+    pendingTaskEdits,
+  } = useWorkspaceStore();
+  const userId = useAuthStore((state) => state.user?.id);
+  const projectChat = useProjectChat(projectId);
 
   const [detailTab, setDetailTab] = useState<DetailTab>('Tasks');
   // SWR seed: revisiting this project renders the previous fetch instantly
@@ -67,6 +86,17 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
   });
   const [loading, setLoading] = useState(false);
   const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const [recentActivity, setRecentActivity] = useState<
+    {
+      id: string;
+      title: string;
+      message: string;
+      createdAt: string;
+      actor?: { id: string; name: string } | null;
+    }[]
+  >([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -93,13 +123,29 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
           projectsApi.getWorkspace(projectId).catch(() => null),
           projectsApi.listMembers(projectId).catch(() => ({ data: [] as ProjectMemberItem[] })),
         ]);
-        return {
+        const details = {
           project: wsRes?.project ?? null,
+          boards: wsRes?.boards ?? [],
           tasks:
             wsRes?.tasks ??
             useWorkspaceStore.getState().tasks.filter((t) => t.projectId === projectId),
           members: membersRes.data?.length ? membersRes.data : (wsRes?.members ?? []),
         };
+        const savedProject = details.project;
+        if (savedProject && userId) {
+          void writeOfflineProject(userId, projectId, {
+            ...details,
+            project: savedProject,
+            savedAt: Date.now(),
+          }).catch((error: unknown) => {
+            useWorkspaceStore.setState({
+              error: `Could not persist offline project data: ${
+                error instanceof Error ? error.message : 'storage error'
+              }`,
+            });
+          });
+        }
+        return details;
       },
       {
         onData: (data) => {
@@ -113,7 +159,28 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
         onError: () => undefined,
       },
     );
-  }, [detailsCacheKey, projectId]);
+  }, [detailsCacheKey, projectId, userId]);
+
+  const fetchRecentActivity = useCallback(async () => {
+    setActivityLoading(true);
+    setActivityError(false);
+    setRecentActivity([]);
+    try {
+      const response = await notificationsApi.list(1, 50);
+      const projectActivity = response.data
+        .filter((item) => item.projectId === projectId)
+        .sort(
+          (left, right) =>
+            Date.parse(right.createdAt) - Date.parse(left.createdAt),
+        )
+        .slice(0, 5);
+      setRecentActivity(projectActivity);
+    } catch {
+      setActivityError(true);
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [projectId]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -122,15 +189,106 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
     return unsubscribe;
   }, [navigation, fetchDetails]);
 
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      void fetchRecentActivity();
+    });
+    return unsubscribe;
+  }, [navigation, fetchRecentActivity]);
+
+  useEffect(() => {
+    const cachedDetails =
+      useSummaryCacheStore.getState().getEntry<ProjectDetailsCache>(detailsCacheKey)?.data;
+    if (online || !userId || cachedDetails?.project) {
+      return;
+    }
+    let active = true;
+    void Promise.all([
+      readOfflineProject(userId, projectId),
+      readQueuedTaskEdits(userId),
+    ])
+      .then(([snapshot, queuedEdits]) => {
+        if (!active || !snapshot) return;
+        const queuedByTask = new Map(queuedEdits.map((edit) => [edit.taskId, edit.patch]));
+        const offlineTasks = snapshot.tasks.map((task) => {
+          const patch = queuedByTask.get(task.id);
+          if (!patch) return task;
+          const column = patch.boardColumnId
+            ? snapshot.boards
+                .find((board) => board.id === task.boardId)
+                ?.columns.find((item) => item.id === patch.boardColumnId)
+            : undefined;
+          return {
+            ...task,
+            ...patch,
+            ...(column
+              ? {
+                  columnName: column.name,
+                  columnType: column.type,
+                  completedAt:
+                    column.type === 'DONE'
+                      ? task.completedAt ?? new Date().toISOString()
+                      : null,
+                }
+              : {}),
+          };
+        });
+        setProject(snapshot.project);
+        setProjectTasks(offlineTasks);
+        setMembers(snapshot.members);
+        useWorkspaceStore.setState((state) => ({
+          tasks: [
+            ...state.tasks.filter((task) => task.projectId !== projectId),
+            ...offlineTasks,
+          ],
+        }));
+        useSummaryCacheStore.getState().setEntry<ProjectDetailsCache>(detailsCacheKey, {
+          project: snapshot.project,
+          tasks: offlineTasks,
+          members: snapshot.members,
+        });
+      })
+      .catch((error: unknown) => {
+        useWorkspaceStore.setState({
+          error: `Could not restore offline project data: ${
+            error instanceof Error ? error.message : 'storage error'
+          }`,
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailsCacheKey, online, projectId, userId]);
+
   const syncedTasks = useMemo(() => {
-    if (projectTasks.length > 0) return projectTasks;
-    return storeTasks.filter((t) => t.projectId === projectId);
+    const storedById = new Map(
+      storeTasks.filter((task) => task.projectId === projectId).map((task) => [task.id, task]),
+    );
+    if (projectTasks.length === 0) return [...storedById.values()];
+    return projectTasks.map((task) => storedById.get(task.id) ?? task);
   }, [projectTasks, storeTasks, projectId]);
 
   const pendingCount = useMemo(
     () => syncedTasks.filter((t) => !t.completedAt && t.columnType !== 'DONE').length,
     [syncedTasks],
   );
+  const activeViewers = useMemo(() => {
+    const memberByUserId = new Map(members.map((member) => [member.userId, member]));
+    const unique = new Map<
+      string,
+      { userId: string; name: string; role: string | null }
+    >();
+    projectChat.viewers.forEach((viewer) => {
+      if (unique.has(viewer.userId)) return;
+      const member = memberByUserId.get(viewer.userId);
+      unique.set(viewer.userId, {
+        userId: viewer.userId,
+        name: member?.user?.name || viewer.name,
+        role: member?.role ?? null,
+      });
+    });
+    return [...unique.values()];
+  }, [members, projectChat.viewers]);
 
   const openEditModal = () => {
     setEditName(project?.name || '');
@@ -213,17 +371,57 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
         title="Project Details"
         onBack={() => navigation.goBack()}
         rightElement={
-          <TouchableOpacity onPress={openEditModal} style={styles.editIconBtn}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Edit project ${project?.name ?? ''}`}
+            onPress={openEditModal}
+            style={styles.editIconBtn}
+          >
             <Pencil size={19} color={colors.text} />
           </TouchableOpacity>
         }
       />
 
-      <ScrollView
-        contentContainerStyle={styles.scrollBody}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
+
+      <KeyboardAvoidingView
+        style={styles.keyboardArea}
+        enabled={detailTab === 'Chat'}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollBody,
+            detailTab === 'Chat' && styles.chatScrollBody,
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={workspaceRefreshing}
+              onRefresh={() => {
+                void loadAll(true);
+                fetchDetails();
+                void fetchRecentActivity();
+              }}
+            />
+          }
+        >
+        {workspaceError ? (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorText}>{workspaceError}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading project details"
+              onPress={() => {
+                void loadAll(true);
+                fetchDetails();
+              }}
+            >
+              <Text style={styles.errorRetry}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <View style={styles.heroCenter}>
           <View style={styles.heroFolder}>
             <Folder size={28} color={colors.primary} fill={colors.primary} />
@@ -249,12 +447,88 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
           </View>
         </View>
 
+        <View style={styles.activityCard}>
+          <Text style={styles.activityHeading}>Recent project activity</Text>
+          {activityLoading && recentActivity.length === 0 ? (
+            <Text style={styles.activityEmpty}>Loading activity…</Text>
+          ) : activityError && recentActivity.length === 0 ? (
+            <Text style={styles.activityEmpty}>Could not load project activity.</Text>
+          ) : recentActivity.length === 0 ? (
+            <Text style={styles.activityEmpty}>No recent activity.</Text>
+          ) : (
+            <View style={styles.activityList}>
+              {recentActivity.map((item) => (
+                <View key={item.id} style={styles.activityItem}>
+                  <View style={styles.activityDot} />
+                  <View style={styles.activityContent}>
+                    <Text style={styles.activityTitle} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.activityMessage} numberOfLines={2}>
+                      {item.message}
+                    </Text>
+                    <Text style={styles.activityTime}>
+                      {formatRelativeTime(item.createdAt)}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View
+          accessibilityRole="summary"
+          accessibilityLabel={`Project viewers: ${activeViewers.length}`}
+          style={styles.presenceCard}
+        >
+          <View style={styles.presenceHeader}>
+            <Text style={styles.presenceTitle}>
+              Viewing now · {activeViewers.length}
+            </Text>
+            <Text style={styles.presenceStatus}>
+              {projectChat.presenceReady ? 'Live' : 'Unavailable'}
+            </Text>
+          </View>
+          {activeViewers.length ? (
+            <View style={styles.presenceList}>
+              {activeViewers.map((viewer) => (
+                <View key={viewer.userId} style={styles.presenceMember}>
+                  <AvatarCircle name={viewer.name} seed={viewer.userId} size={28} />
+                  <View style={styles.presenceDetails}>
+                    <Text style={styles.presenceName} numberOfLines={1}>
+                      {viewer.name}
+                      {viewer.userId === userId ? ' (you)' : ''}
+                    </Text>
+                    <Text style={styles.presenceRole}>
+                      {viewer.role === 'Viewer'
+                        ? 'Viewer'
+                        : viewer.role
+                          ? 'Editor'
+                          : 'Collaborator'}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.presenceEmpty}>
+              {projectChat.presenceReady
+                ? 'No one else is viewing right now.'
+                : 'Live viewer status is unavailable.'}
+            </Text>
+          )}
+        </View>
+
         <View style={styles.tabsRow}>
           {(['Tasks', 'Members', 'Chat'] as DetailTab[]).map((tab) => {
             const active = detailTab === tab;
             return (
               <TouchableOpacity
                 key={tab}
+                accessibilityRole="tab"
+                accessibilityLabel={`${tab} tab`}
+                accessibilityState={{ selected: active }}
                 onPress={() => setDetailTab(tab)}
                 style={[styles.tabItem, active && styles.tabItemActive]}
               >
@@ -288,6 +562,9 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
                     onLongPress={() => openStatusSheet(task)}
                   >
                     <TouchableOpacity
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
+                      accessibilityState={{ checked: done }}
                       onPress={async () => {
                         await toggleTaskDone(task);
                         fetchDetails();
@@ -308,6 +585,8 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
                       </View>
                     </View>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`More options for ${task.title}`}
                       onPress={(e) => openTaskMenu(task, e)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
@@ -379,9 +658,13 @@ export function ProjectDetailsScreen({ navigation, route }: Props) {
             )}
           </View>
         ) : (
-          <ProjectChatSection key={projectId} projectId={projectId} />
+          <ProjectChatSection
+            key={projectId}
+            chat={projectChat}
+          />
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       {detailTab !== 'Chat' ? (
         <View style={styles.footerBar}>
@@ -560,6 +843,9 @@ function createStyles(c: ThemeColors) {
       flex: 1,
       backgroundColor: c.background,
     },
+    keyboardArea: {
+      flex: 1,
+    },
     editIconBtn: {
       width: 34,
       height: 34,
@@ -569,6 +855,26 @@ function createStyles(c: ThemeColors) {
     scrollBody: {
       paddingHorizontal: 18,
       paddingBottom: 92,
+    },
+    chatScrollBody: {
+      flexGrow: 1,
+      paddingBottom: 16,
+    },
+    errorCard: {
+      marginBottom: 12,
+      padding: 14,
+      borderRadius: RADIUS.md,
+      backgroundColor: c.dangerSoft,
+      gap: 8,
+    },
+    errorText: {
+      color: c.danger,
+      fontSize: 13,
+    },
+    errorRetry: {
+      color: c.primary,
+      fontWeight: '700',
+      fontSize: 13,
     },
     heroCenter: {
       alignItems: 'center',
@@ -601,6 +907,107 @@ function createStyles(c: ThemeColors) {
       flexDirection: 'row',
       marginTop: 18,
       paddingVertical: 10,
+    },
+    activityCard: {
+      marginTop: 10,
+      marginBottom: 8,
+      padding: 14,
+      backgroundColor: c.surface,
+      borderRadius: RADIUS.lg,
+      ...CARD_SHADOW,
+    },
+    activityHeading: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: 10,
+    },
+    activityList: {
+      gap: 12,
+    },
+    activityItem: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 9,
+    },
+    activityDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: c.primary,
+      marginTop: 5,
+    },
+    activityContent: {
+      flex: 1,
+    },
+    activityTitle: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.text,
+    },
+    activityMessage: {
+      marginTop: 2,
+      fontSize: 12,
+      lineHeight: 17,
+      color: c.textSecondary,
+    },
+    activityTime: {
+      marginTop: 3,
+      fontSize: 10,
+      color: c.textMuted,
+    },
+    activityEmpty: {
+      fontSize: 12,
+      color: c.textMuted,
+    },
+    presenceCard: {
+      marginBottom: 8,
+      padding: 14,
+      backgroundColor: c.surface,
+      borderRadius: RADIUS.lg,
+      ...CARD_SHADOW,
+    },
+    presenceHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    presenceTitle: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.text,
+    },
+    presenceStatus: {
+      fontSize: 11,
+      color: c.textSecondary,
+    },
+    presenceList: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+    },
+    presenceMember: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      maxWidth: '100%',
+    },
+    presenceDetails: {
+      maxWidth: 150,
+    },
+    presenceName: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.text,
+    },
+    presenceRole: {
+      fontSize: 11,
+      color: c.textSecondary,
+    },
+    presenceEmpty: {
+      fontSize: 12,
+      color: c.textSecondary,
     },
     metricCol: {
       flex: 1,

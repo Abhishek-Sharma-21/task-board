@@ -479,26 +479,44 @@ export class TasksService {
       name: string;
       organizationId: string;
     }> = [];
-    for (const project of candidates) {
-      try {
-        const writableProject = await this.resolveProjectWriteAccess(
-          project.id,
-          userId,
-        );
-        writableProjects.push({
-          id: writableProject.id,
-          name: writableProject.name,
-          organizationId: writableProject.organizationId,
-        });
-      } catch (error) {
-        if (
-          error instanceof ForbiddenException ||
-          error instanceof NotFoundException
-        ) {
-          continue;
-        }
-        throw error;
-      }
+    let accessDenied: ForbiddenException | null = null;
+    const accessCheckBatchSize = 5;
+    for (let offset = 0; offset < candidates.length; offset += accessCheckBatchSize) {
+      const batch = await Promise.all(
+        candidates
+          .slice(offset, offset + accessCheckBatchSize)
+          .map(async (project) => {
+            try {
+              const writableProject = await this.resolveProjectWriteAccess(
+                project.id,
+                userId,
+              );
+              return {
+                id: writableProject.id,
+                name: writableProject.name,
+                organizationId: writableProject.organizationId,
+              };
+            } catch (error) {
+              if (error instanceof ForbiddenException) {
+                accessDenied ??= error;
+                return null;
+              }
+              if (error instanceof NotFoundException) {
+                return null;
+              }
+              throw error;
+            }
+          }),
+      );
+      writableProjects.push(
+        ...batch.filter(
+          (project): project is NonNullable<typeof project> => project !== null,
+        ),
+      );
+    }
+
+    if (writableProjects.length === 0 && accessDenied) {
+      throw accessDenied;
     }
 
     return writableProjects;

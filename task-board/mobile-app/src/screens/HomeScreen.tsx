@@ -21,7 +21,12 @@ import {
 } from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { AvatarCircle, formatDueShort, getPriorityMeta } from '../components/Common';
+import {
+  AvatarCircle,
+  formatDueShort,
+  getPriorityMeta,
+  OfflineStatusBanner,
+} from '../components/Common';
 import { HomeSkeleton } from '../components/Skeleton';
 import { WorkspaceSwitcherModal } from '../components/WorkspaceSwitcherModal';
 import { useAuthStore } from '../store/auth.store';
@@ -40,6 +45,9 @@ export function HomeScreen() {
     unreadCount,
     loading,
     refreshing,
+    error,
+    online,
+    pendingTaskEdits,
     loadAll,
     toggleTaskDone,
     revalidateIfStale,
@@ -99,6 +107,8 @@ export function HomeScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.topBar}>
         <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Open workspace switcher"
           onPress={() => setSwitcherOpen(true)}
           style={styles.menuBtn}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -108,6 +118,8 @@ export function HomeScreen() {
 
         <View style={styles.topRight}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open calendar"
             onPress={() => navigation.navigate('Calendar')}
             style={styles.calendarBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -116,6 +128,8 @@ export function HomeScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
             onPress={() => navigation.navigate('MainTabs', { screen: 'Notifications' })}
             style={styles.bellBtn}
           >
@@ -124,12 +138,16 @@ export function HomeScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
             onPress={() => navigation.navigate('MainTabs', { screen: 'Profile' })}
           >
             <AvatarCircle name={user?.name || 'Alex Johnson'} seed={user?.id} size={34} />
           </TouchableOpacity>
         </View>
       </View>
+
+      <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
 
       <ScrollView
         contentContainerStyle={styles.scrollBody}
@@ -138,6 +156,18 @@ export function HomeScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />
         }
       >
+        {error ? (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading workspace data"
+              onPress={() => void loadAll(true)}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <Text style={styles.greeting}>Hello, {firstName}!</Text>
         <Text style={styles.subGreeting}>Let&apos;s get things done today 🚀</Text>
 
@@ -177,7 +207,11 @@ export function HomeScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Upcoming Tasks</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Calendar')}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="View all scheduled tasks"
+            onPress={() => navigation.navigate('Calendar')}
+          >
             <Text style={styles.seeAllText}>See all →</Text>
           </TouchableOpacity>
         </View>
@@ -197,11 +231,16 @@ export function HomeScreen() {
               return (
                 <TouchableOpacity
                   key={task.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open task ${task.title}`}
                   activeOpacity={0.8}
                   style={styles.taskCard}
                   onPress={() => navigation.navigate('TaskDetails', { taskId: task.id })}
                 >
                   <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
+                    accessibilityState={{ checked: done }}
                     onPress={() => toggleTaskDone(task)}
                     style={[styles.radioCircle, done && styles.radioCircleDone]}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -278,6 +317,22 @@ function createStyles(c: ThemeColors) {
     scrollBody: {
       paddingHorizontal: 18,
       paddingBottom: 26,
+    },
+    errorCard: {
+      marginBottom: 14,
+      padding: 14,
+      borderRadius: RADIUS.md,
+      backgroundColor: c.dangerSoft,
+      gap: 8,
+    },
+    errorText: {
+      color: c.danger,
+      fontSize: 13,
+    },
+    retryText: {
+      color: c.primary,
+      fontWeight: '700',
+      fontSize: 13,
     },
     greeting: {
       marginTop: 4,

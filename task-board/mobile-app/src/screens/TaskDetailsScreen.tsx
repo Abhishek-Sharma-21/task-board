@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -25,16 +25,18 @@ import {
   formatDueShort,
   getPriorityMeta,
   InputField,
+  OfflineStatusBanner,
   PrimaryButton,
   ScreenHeader,
 } from '../components/Common';
 import { TaskDetailsSkeleton } from '../components/Skeleton';
 import { useAuthStore } from '../store/auth.store';
+import { readOfflineTask } from '../lib/offline-storage';
 import { useWorkspaceStore } from '../store/workspace.store';
 import { RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
 import type { AppStackParamList } from '../navigation/types';
-import type { BoardColumn, TaskPriority } from '../types/models';
+import type { BoardColumn, TaskItem, TaskPriority } from '../types/models';
 
 const PRIORITIES: TaskPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -49,12 +51,18 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
     tasks,
     projects,
     loading,
+    online,
+    pendingTaskEdits,
     getTaskBoardColumns,
     updateTask,
     deleteTask,
   } = useWorkspaceStore();
 
-  const task = useMemo(() => tasks.find((t) => t.id === taskId), [tasks, taskId]);
+  const [offlineTask, setOfflineTask] = useState<TaskItem | null>(null);
+  const task = useMemo(
+    () => tasks.find((t) => t.id === taskId) ?? offlineTask ?? undefined,
+    [tasks, taskId, offlineTask],
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuLoading, setMenuLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,6 +73,31 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
   const [draftPriority, setDraftPriority] = useState<TaskPriority>('Medium');
   const [draftColumnId, setDraftColumnId] = useState('');
   const [draftDueDate, setDraftDueDate] = useState('');
+
+  useEffect(() => {
+    if (task || online || !user?.id) return;
+    let active = true;
+    void readOfflineTask(user.id, taskId)
+      .then((cachedTask) => {
+        if (!active || !cachedTask) return;
+        setOfflineTask(cachedTask);
+        useWorkspaceStore.setState((state) => ({
+          tasks: state.tasks.some((item) => item.id === cachedTask.id)
+            ? state.tasks
+            : [...state.tasks, cachedTask],
+        }));
+      })
+      .catch((error: unknown) => {
+        useWorkspaceStore.setState({
+          error: `Could not restore offline task data: ${
+            error instanceof Error ? error.message : 'storage error'
+          }`,
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [online, task, taskId, user?.id]);
 
   if (!task) {
     // Workspace may still be loading on a cold deep-link: show a skeleton
@@ -153,11 +186,18 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
         title="Task Details"
         onBack={() => navigation.goBack()}
         rightElement={
-          <TouchableOpacity onPress={() => void openMenu()} style={styles.moreBtn}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Edit task ${task.title}`}
+            onPress={() => void openMenu()}
+            style={styles.moreBtn}
+          >
             <MoreVertical size={20} color={colors.text} />
           </TouchableOpacity>
         }
       />
+
+      <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
 
       <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
         <Text style={styles.taskTitle}>{task.title}</Text>
@@ -232,6 +272,8 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
             <View style={styles.menuHeader}>
               <Text style={styles.modalTitle}>Task Options</Text>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close task options"
                 onPress={() => setMenuOpen(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
@@ -255,6 +297,9 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
                   return (
                     <TouchableOpacity
                       key={col.id}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Status: ${col.name}`}
+                      accessibilityState={{ selected }}
                       disabled={saving || menuLoading}
                       onPress={() => setDraftColumnId(col.id)}
                       style={[
@@ -297,6 +342,9 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
                   return (
                     <TouchableOpacity
                       key={p}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Priority: ${meta.label}`}
+                      accessibilityState={{ selected }}
                       disabled={saving}
                       onPress={() => setDraftPriority(p)}
                       style={[
@@ -350,6 +398,8 @@ export function TaskDetailsScreen({ navigation, route }: Props) {
                 style={{ marginTop: 16 }}
               />
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Delete task ${task.title}`}
                 onPress={handleDelete}
                 disabled={saving}
                 style={styles.deleteBtn}

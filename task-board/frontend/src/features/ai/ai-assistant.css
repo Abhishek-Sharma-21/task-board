@@ -346,6 +346,103 @@
   max-width: 100%;
 }
 
+.ai-msg.assistant.ai-pending-response {
+  width: 100%;
+  max-width: 100%;
+}
+
+.ai-pending-response .ai-msg-body {
+  flex: 1;
+  width: 100%;
+}
+
+.ai-response-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-response-skeleton-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 3px 2px;
+}
+
+.ai-response-skeleton-copy .skeleton {
+  display: block;
+  width: 70%;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.ai-response-skeleton-copy .skeleton:nth-child(2) {
+  width: 92%;
+}
+
+.ai-response-skeleton-copy .skeleton:nth-child(3) {
+  width: 48%;
+}
+
+.ai-response-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.ai-response-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fcfcfb;
+}
+
+.ai-response-skeleton-head,
+.ai-response-skeleton-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-response-skeleton-icon {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  border-radius: 7px;
+}
+
+.ai-response-skeleton-title {
+  width: 48%;
+  height: 11px;
+  border-radius: 999px;
+}
+
+.ai-response-skeleton-badge {
+  width: 38px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 6px;
+}
+
+.ai-response-skeleton-pill {
+  width: 65px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.ai-response-skeleton-project {
+  width: 86px;
+  height: 10px;
+  border-radius: 999px;
+}
+
 .ai-avatar {
   width: 30px;
   height: 30px;
@@ -534,6 +631,21 @@
 .ai-task-card:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+.ai-created-project-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ai-created-project-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary-dark);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .ai-task-card-head {
@@ -1590,6 +1702,10 @@
   .ai-results-grid {
     grid-template-columns: 1fr;
     min-width: 0;
+  }
+
+  .ai-response-skeleton-grid {
+    grid-template-columns: 1fr;
   }
 
   .ai-task-card {

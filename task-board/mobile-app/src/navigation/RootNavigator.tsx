@@ -1,5 +1,8 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Bell, Folder, Home, Sparkles, User } from 'lucide-react-native';
@@ -30,6 +33,60 @@ import { AiAssistantScreen } from '../screens/AiAssistantScreen';
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const AppStack = createNativeStackNavigator<AppStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
+
+export const navigationRef = createNavigationContainerRef<AppStackParamList>();
+
+export async function navigateToNotification(
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (!navigationRef.isReady()) return;
+
+  const actionUrl =
+    typeof data.actionUrl === 'string' ? data.actionUrl : '';
+  let actionPath = actionUrl;
+  try {
+    actionPath = new URL(actionUrl, 'https://taskboard.local').pathname;
+  } catch {
+    actionPath = actionUrl;
+  }
+
+  const taskFromPath = actionPath.match(/\/projects\/[^/]+\/tasks\/([^/]+)/);
+  const taskId =
+    typeof data.taskId === 'string' ? data.taskId : taskFromPath?.[1];
+  const projectFromPath = actionPath.match(
+    /\/projects\/([^/]+)(?:\/board)?\/?$/,
+  );
+  const projectId =
+    typeof data.projectId === 'string'
+      ? data.projectId
+      : projectFromPath?.[1];
+  const organizationFromPath = actionPath.match(/\/organizations\/([^/]+)/);
+  const organizationId =
+    typeof data.organizationId === 'string'
+      ? data.organizationId
+      : organizationFromPath?.[1];
+
+  if (
+    organizationId &&
+    useWorkspaceStore.getState().activeWorkspaceId !== organizationId
+  ) {
+    await useWorkspaceStore.getState().selectWorkspace(organizationId);
+  }
+
+  if (taskId) {
+    navigationRef.navigate('TaskDetails', { taskId });
+    return;
+  }
+
+  if (projectId) {
+    navigationRef.navigate('ProjectDetails', { projectId });
+    return;
+  }
+
+  if (organizationId) {
+    navigationRef.navigate('MainTabs', { screen: 'Projects' });
+  }
+}
 
 function MainTabs() {
   const unreadCount = useWorkspaceStore((s) => s.unreadCount);
@@ -139,7 +196,7 @@ export function RootNavigator() {
   const isAuthenticated = Boolean(accessToken && user);
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       {isAuthenticated ? <AppNavigator /> : <AuthNavigator />}
     </NavigationContainer>
   );

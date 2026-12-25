@@ -225,6 +225,7 @@ export class TaskAgentService {
           dueDate: null,
         },
         taskDraftValidated: false,
+        taskWriteBlocked: false,
         resolvedTaskTarget: null,
         clarifyQuery: '',
         taskQuery: '',
@@ -233,6 +234,7 @@ export class TaskAgentService {
         priority: null,
         dateFilter: null,
         result: [],
+        createdProject: null,
       },
       {
         configurable: {
@@ -668,11 +670,25 @@ shouldContinue must be one of the exact string values below. Never return a bool
     let projectId = state.projectId;
     let organizationId = state.organizationId;
     if (!projectId && draft.projectName) {
-      const projects = await this.tasksService.findWritableProjectsByName(
-        draft.projectName,
-        state.userId,
-        organizationId ?? undefined,
-      );
+      let projects: Awaited<
+        ReturnType<TasksService['findWritableProjectsByName']>
+      >;
+      try {
+        projects = await this.tasksService.findWritableProjectsByName(
+          draft.projectName,
+          state.userId,
+          organizationId ?? undefined,
+        );
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) throw error;
+        return {
+          taskDraftValidated: false,
+          taskWriteBlocked: true,
+          result: [],
+          resolvedTaskTarget: null,
+          aiResponse: `Access blocked: ${error.message}`,
+        };
+      }
       if (projects.length === 1) {
         projectId = projects[0].id;
         organizationId = projects[0].organizationId;
@@ -814,19 +830,61 @@ shouldContinue must be one of the exact string values below. Never return a bool
       };
     }
 
-    return {
-      taskDraftValidated: true,
-      projectId,
-      organizationId,
-      resolvedTaskTarget: {
-        taskId: null,
+    try {
+      const project = await this.projectsService.getProjectById(
         projectId,
-        boardId: board.id,
-        boardColumnId: column.id,
-        title: draft.title ?? '',
-      },
-      aiResponse: `The create-task draft for "${draft.title}" passed validation and is ready for the confirmation step. It has not been created.`,
-    };
+        state.userId,
+      );
+      const workspace = await this.organizationsService.getOrganizationDetails(
+        project.organizationId,
+        state.userId,
+      );
+      const task = await this.tasksService.createTask(
+        projectId,
+        board.id,
+        state.userId,
+        createDto,
+      );
+      const result = {
+        taskId: task.id,
+        taskName: task.title,
+        projectName: project.name,
+        projectId: task.projectId,
+        boardId: task.boardId,
+        organizationId: project.organizationId,
+        organizationName: workspace.name,
+        workspaceType: workspace.workspaceType,
+        priority: task.priority ?? null,
+        status:
+          board.columns.find((item) => item.id === task.boardColumnId)?.type ??
+          null,
+        dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : null,
+      };
+      return {
+        taskDraftValidated: true,
+        result: [result],
+        resolvedTaskTarget: {
+          taskId: task.id,
+          projectId,
+          boardId: board.id,
+          boardColumnId: column.id,
+          title: task.title,
+        },
+        aiResponse: `Created task "${task.title}" in ${project.name}.`,
+      };
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        return {
+          taskDraftValidated: false,
+          taskWriteBlocked: true,
+          result: [],
+          resolvedTaskTarget: null,
+          aiResponse: `Access blocked: ${error.message}`,
+        };
+      }
+      throw error;
+    }
+
   }
 
   async createProjectFromDraft(state: TaskAgentStateType) {
@@ -946,6 +1004,12 @@ shouldContinue must be one of the exact string values below. Never return a bool
         projectCreationNeedsClarification: false,
         organizationId,
         projectId: project.id,
+        createdProject: {
+          projectId: project.id,
+          organizationId,
+          name: project.name,
+          workspaceType: workspaceScope,
+        },
         aiResponse: `Created the ${workspaceScope === WorkspaceType.PERSONAL ? 'personal' : 'organization'} project "${project.name}".`,
       };
     } catch (error) {
@@ -953,10 +1017,7 @@ shouldContinue must be one of the exact string values below. Never return a bool
         return {
           pendingProjectCreation: false,
           projectCreationNeedsClarification: false,
-          aiResponse:
-            workspaceScope === WorkspaceType.ORGANIZATION
-              ? 'You need the Owner or Admin role in that organization to create a project. Ask an organization Owner or Admin for access.'
-              : 'You do not have permission to create a project in that workspace.',
+          aiResponse: `Access blocked: ${error.message}`,
         };
       }
       throw error;
@@ -1110,21 +1171,61 @@ shouldContinue must be one of the exact string values below. Never return a bool
       };
     }
 
-    return {
-      taskDraftValidated: true,
-      resolvedTaskTarget: {
-        taskId: target.id,
-        projectId: target.projectId,
-        boardId: target.boardId,
-        boardColumnId: resolvedBoardColumnId ?? target.boardColumnId,
-        title: target.title,
-      },
-      aiResponse: `The update-task draft for "${target.title}" passed validation and is ready for the confirmation step. It has not been updated.`,
-    };
+    try {
+      const task = await this.tasksService.updateTask(
+        target.projectId,
+        target.boardId,
+        target.id,
+        state.userId,
+        updateDto,
+      );
+      const result = {
+        taskId: task.id,
+        taskName: task.title,
+        projectName: target.projectName,
+        projectId: task.projectId,
+        boardId: task.boardId,
+        organizationId: target.organizationId,
+        organizationName: target.organizationName,
+        workspaceType: target.workspaceType,
+        priority: task.priority ?? null,
+        status:
+          targetBoard.columns.find(
+            (item) => item.id === task.boardColumnId,
+          )?.type ?? null,
+        dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : null,
+      };
+      return {
+        taskDraftValidated: true,
+        result: [result],
+        resolvedTaskTarget: {
+          taskId: task.id,
+          projectId: target.projectId,
+          boardId: target.boardId,
+          boardColumnId: task.boardColumnId,
+          title: task.title,
+        },
+        aiResponse: `Updated task "${task.title}" successfully.`,
+      };
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        return {
+          taskDraftValidated: false,
+          taskWriteBlocked: true,
+          result: [],
+          resolvedTaskTarget: null,
+          aiResponse: `Access blocked: ${error.message}`,
+        };
+      }
+      throw error;
+    }
+
   }
 
   routeAfterDraftValidation(state: TaskAgentStateType) {
-    return state.taskDraftValidated ? 'end' : 'attemptCall';
+    return state.taskDraftValidated || state.taskWriteBlocked
+      ? 'end'
+      : 'attemptCall';
   }
 
   async actionExecution(state: TaskAgentStateType) {

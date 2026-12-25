@@ -104,6 +104,9 @@ export class AiController {
           : Array.isArray(state.result)
             ? state.result
             : [],
+        createdProject: awaitingClarification
+          ? undefined
+          : (state.createdProject ?? undefined),
         awaitingClarification,
       },
     );

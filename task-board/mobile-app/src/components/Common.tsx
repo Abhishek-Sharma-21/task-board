@@ -9,7 +9,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, WifiOff } from 'lucide-react-native';
 import { CARD_SHADOW, COLORS, RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
 import type { ProjectStatus, TaskPriority } from '../types/models';
@@ -160,6 +160,9 @@ export function PrimaryButton({
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       activeOpacity={0.85}
       disabled={disabled || loading}
       onPress={onPress}
@@ -222,6 +225,8 @@ export function ScreenHeader({
       <View style={styles.headerLeft}>
         {onBack ? (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
             onPress={onBack}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.backBtn}
@@ -239,6 +244,32 @@ export function ScreenHeader({
         ) : null}
       </View>
       <View>{rightElement}</View>
+    </View>
+  );
+}
+
+export function OfflineStatusBanner({
+  online,
+  pendingTaskEdits,
+}: {
+  online: boolean;
+  pendingTaskEdits: number;
+}) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  if (online && pendingTaskEdits === 0) return null;
+
+  const message = pendingTaskEdits > 0
+    ? `${pendingTaskEdits} task ${pendingTaskEdits === 1 ? 'change' : 'changes'} waiting to sync`
+    : 'Offline — task changes will sync when you reconnect';
+  return (
+    <View
+      accessibilityRole="summary"
+      accessibilityLiveRegion="polite"
+      style={styles.offlineBanner}
+    >
+      {!online ? <WifiOff size={16} color={colors.warning} /> : null}
+      <Text style={styles.offlineBannerText}>{message}</Text>
     </View>
   );
 }
@@ -315,6 +346,23 @@ function createStyles(c: ThemeColors) {
       fontSize: 11,
       fontWeight: '600',
       color: c.textSecondary,
+    },
+    offlineBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginHorizontal: 18,
+      marginTop: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: RADIUS.md,
+      backgroundColor: c.warningSoft,
+    },
+    offlineBannerText: {
+      flex: 1,
+      color: c.text,
+      fontSize: 13,
+      fontWeight: '600',
     },
   });
 }

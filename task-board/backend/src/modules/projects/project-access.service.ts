@@ -222,6 +222,8 @@ export class ProjectAccessService {
     userId: string,
   ): Promise<ProjectAccessContext> {
     const ctx = await this.resolveContext(projectId, userId);
+    const requiredTaskRoles =
+      'Task management requires Project Member, Manager, or Admin access, or Organization Owner/Admin access';
 
     if (ctx.isPersonal) {
       if (
@@ -234,13 +236,15 @@ export class ProjectAccessService {
         return ctx;
       }
       throw new ForbiddenException(
-        'Only project members or managers/admins can manage tasks',
+        ctx.projectMembership
+          ? `Your project role is ${ctx.projectMembership.role} (read-only). ${requiredTaskRoles}.`
+          : `You are not a member of this personal project. ${requiredTaskRoles}.`,
       );
     }
 
     if (!ctx.orgMembership) {
       throw new ForbiddenException(
-        'You are not a member of this project organization',
+        `You do not have access to this organization. Organization membership is required. ${requiredTaskRoles}.`,
       );
     }
 
@@ -250,6 +254,12 @@ export class ProjectAccessService {
       )
     ) {
       return ctx;
+    }
+
+    if (!ctx.projectMembership) {
+      throw new ForbiddenException(
+        `Your organization role is ${ctx.orgMembership.role}, but you are not a member of this project. ${requiredTaskRoles}.`,
+      );
     }
 
     if (
@@ -262,7 +272,7 @@ export class ProjectAccessService {
     }
 
     throw new ForbiddenException(
-      'Only project members, managers/admins, or organization owners/admins can manage tasks',
+      `Your project role is ${ctx.projectMembership.role}. ${requiredTaskRoles}.`,
     );
   }
 

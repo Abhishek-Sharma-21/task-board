@@ -44,6 +44,13 @@ export interface AiProjectResult {
   taskCount?: number;
 }
 
+export interface AiCreatedProject {
+  projectId: string;
+  organizationId: string;
+  name: string;
+  workspaceType: 'PERSONAL' | 'ORGANIZATION';
+}
+
 export interface AiStaticResponseMetadata {
   source: 'STATIC_API';
   promptType: AiStaticPromptType;
@@ -73,6 +80,7 @@ export interface AiQueryResponse {
   aiResponse: string;
   awaitingClarification: boolean;
   result?: AiTaskResult[];
+  createdProject?: AiCreatedProject;
   shouldContinue?: 'TASK_QUERY' | 'CONTEXT_QUERY' | 'GREETING' | 'CLARIFY';
   aiCallAttempt?: number;
 }
@@ -83,6 +91,7 @@ export interface AiMessage {
   content: string;
   createdAt: string;
   result?: AiTaskResult[];
+  createdProject?: AiCreatedProject;
   awaitingClarification?: boolean;
   staticResponse?: AiStaticResponseMetadata;
 }
