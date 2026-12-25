@@ -12,7 +12,7 @@ export const COLORS = {
   primarySoft: '#EEEDFB',
   text: '#181A2A',
   textSecondary: '#4B506B',
-  textMuted: '#787E99',
+  textMuted: '#656B83',
   danger: '#E11D48',
   dangerSoft: '#FFE8EE',
   warning: '#EA580C',

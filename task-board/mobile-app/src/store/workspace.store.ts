@@ -7,8 +7,20 @@ import {
   type TokenRequest,
 } from '@ably/pubsub-device';
 import { create } from 'zustand';
+import { ApiError } from '../api/client';
 import { notificationsApi, projectsApi, tasksApi, workspaceApi } from '../api/endpoints';
+import {
+  readDueDateRemindersEnabled,
+  readOfflineProject,
+  readOfflineWorkspace,
+  readQueuedTaskEdits,
+  writeDueDateRemindersEnabled,
+  writeOfflineWorkspace,
+  writeQueuedTaskEdits,
+} from '../lib/offline-storage';
+import { mergeQueuedTaskEdit, type QueuedTaskEdit } from '../lib/offline-queue';
 import { useSummaryCacheStore, WORKSPACE_REVALIDATE_STALE_MS } from '../lib/swr-cache';
+import { useAuthStore } from './auth.store';
 import type {
   BoardColumn,
   DashboardOverviewResponse,
@@ -98,7 +110,15 @@ interface WorkspaceState {
   appearanceTheme: 'System' | 'Light' | 'Dark';
   language: string;
   localCommentsByTask: Record<string, TaskComment[]>;
+  online: boolean;
+  pendingTaskEdits: number;
+  dueDateRemindersEnabled: boolean;
+  offlineHydratedUserId: string | null;
 
+  hydrateOfflineCache: (userId: string) => Promise<void>;
+  setOnline: (online: boolean) => void;
+  flushQueuedTaskEdits: () => Promise<void>;
+  setDueDateRemindersEnabled: (enabled: boolean) => Promise<void>;
   loadAll: (isRefresh?: boolean, opts?: { silent?: boolean }) => Promise<void>;
   /** Background-revalidate the workspace summary when the cached copy is
    *  older than WORKSPACE_REVALIDATE_STALE_MS (tab focus / app foreground).
@@ -246,6 +266,117 @@ function workspaceSummaryCacheKey(workspaceId: string): string {
 
 /** Dedupes concurrent loadAll calls (App mount + screen-focus revalidation). */
 let loadAllInflight: Promise<void> | null = null;
+let queueWriteInflight: Promise<void> = Promise.resolve();
+let queueFlushInflight: Promise<void> | null = null;
+
+function isNetworkFailure(error: unknown): boolean {
+  return (
+    !(error instanceof ApiError) &&
+    (error instanceof TypeError ||
+      (error instanceof Error && /network|fetch|offline|connection/i.test(error.message)))
+  );
+}
+
+async function persistWorkspaceSnapshot(): Promise<void> {
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) return;
+  const state = useWorkspaceStore.getState();
+  await writeOfflineWorkspace(userId, {
+    savedAt: Date.now(),
+    personalWorkspace: state.personalWorkspace,
+    organizations: state.organizations,
+    activeWorkspaceId: state.activeWorkspaceId,
+    mySpace: state.mySpace,
+    dashboard: state.dashboard,
+    projects: state.projects,
+    tasks: state.tasks,
+    boardColumns: Object.fromEntries(
+      Array.from(boardColumnsCache.entries()).map(([key, value]) => [key, value.columns]),
+    ),
+    preferences: state.preferences,
+  });
+}
+
+async function enqueueTaskEdit(
+  userId: string,
+  edit: QueuedTaskEdit,
+): Promise<QueuedTaskEdit[]> {
+  let queued: QueuedTaskEdit[] = [];
+  const operation = queueWriteInflight.then(async () => {
+    queued = await readQueuedTaskEdits(userId);
+    queued = mergeQueuedTaskEdit(queued, edit);
+    await writeQueuedTaskEdits(userId, queued);
+  });
+  queueWriteInflight = operation.then(() => undefined, () => undefined);
+  await operation;
+  return queued;
+}
+
+function applyQueuedEdits(tasks: TaskItem[], edits: QueuedTaskEdit[]): TaskItem[] {
+  const byTaskId = new Map(edits.map((edit) => [edit.taskId, edit.patch]));
+  return tasks.map((task) => {
+    const patch = byTaskId.get(task.id);
+    if (!patch) return task;
+    const column = patch.boardColumnId
+      ? boardColumnsCache
+          .get(`${task.projectId}:${task.boardId}`)
+          ?.columns.find((item) => item.id === patch.boardColumnId)
+      : undefined;
+    return {
+      ...task,
+      ...patch,
+      ...(column
+        ? {
+            columnName: column.name,
+            columnType: column.type,
+            completedAt:
+              column.type === 'DONE'
+                ? task.completedAt ?? new Date().toISOString()
+                : null,
+          }
+        : {}),
+    };
+  });
+}
+
+async function queueOfflineTaskEdit(
+  task: TaskItem,
+  patch: QueuedTaskEdit['patch'],
+): Promise<void> {
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) throw new Error('You must be signed in to queue offline edits.');
+  const queued = await enqueueTaskEdit(userId, {
+    taskId: task.id,
+    projectId: task.projectId,
+    boardId: task.boardId,
+    patch,
+  });
+  const state = useWorkspaceStore.getState();
+  const updatedTasks = applyQueuedEdits(state.tasks, queued);
+  useWorkspaceStore.setState({
+    tasks: updatedTasks,
+    pendingTaskEdits: queued.length,
+    error: null,
+  });
+  const workspaceId = task.organizationId ?? state.activeWorkspaceId;
+  if (workspaceId) {
+    const cacheKey = workspaceSummaryCacheKey(workspaceId);
+    const cached = useSummaryCacheStore.getState().getEntry<WorkspaceSummaryCache>(cacheKey);
+    if (cached) {
+      useSummaryCacheStore.getState().setEntry(cacheKey, {
+        ...cached.data,
+        tasks: updatedTasks,
+      });
+    }
+  }
+  await persistWorkspaceSnapshot().catch((error: unknown) => {
+    useWorkspaceStore.setState({
+      error: `Could not persist the offline task view: ${
+        error instanceof Error ? error.message : 'storage error'
+      }`,
+    });
+  });
+}
 
 /** Board-columns cache for TaskDetails' edit menu: instant cached columns
  *  with a background refresh when stale (30s), invalidated on mutations. */
@@ -280,6 +411,108 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   appearanceTheme: 'System',
   language: 'English',
   localCommentsByTask: {},
+  online: true,
+  pendingTaskEdits: 0,
+  dueDateRemindersEnabled: false,
+  offlineHydratedUserId: null,
+
+  hydrateOfflineCache: async (userId) => {
+    try {
+      const [snapshot, queuedEdits, remindersEnabled] = await Promise.all([
+        readOfflineWorkspace(userId),
+        readQueuedTaskEdits(userId),
+        readDueDateRemindersEnabled(userId),
+      ]);
+      set({
+        pendingTaskEdits: queuedEdits.length,
+        dueDateRemindersEnabled: remindersEnabled,
+        offlineHydratedUserId: userId,
+      });
+      if (!snapshot) return;
+
+      for (const [key, columns] of Object.entries(snapshot.boardColumns ?? {})) {
+        boardColumnsCache.set(key, { columns, fetchedAt: snapshot.savedAt });
+      }
+      const tasks = applyQueuedEdits(snapshot.tasks, queuedEdits);
+      set({
+        personalWorkspace: snapshot.personalWorkspace,
+        organizations: snapshot.organizations,
+        activeWorkspaceId: snapshot.activeWorkspaceId,
+        mySpace: snapshot.mySpace,
+        dashboard: snapshot.dashboard,
+        projects: snapshot.projects,
+        tasks,
+        preferences: snapshot.preferences,
+        lastLoadedAt: snapshot.savedAt,
+      });
+      if (snapshot.activeWorkspaceId) {
+        useSummaryCacheStore.getState().setEntry<WorkspaceSummaryCache>(
+          workspaceSummaryCacheKey(snapshot.activeWorkspaceId),
+          {
+            dashboard: snapshot.dashboard,
+            projects: snapshot.projects,
+            tasks,
+            preferences: snapshot.preferences,
+          },
+        );
+      }
+    } catch (error) {
+      set({
+        error: `Could not restore offline data: ${
+          error instanceof Error ? error.message : 'storage error'
+        }`,
+      });
+    }
+  },
+
+  setOnline: (online) => set({ online }),
+
+  flushQueuedTaskEdits: async () => {
+    if (!get().online || queueFlushInflight) return queueFlushInflight ?? Promise.resolve();
+    const userId = useAuthStore.getState().user?.id;
+    if (!userId) return;
+
+    queueFlushInflight = (async () => {
+      try {
+        await queueWriteInflight;
+        let queued = await readQueuedTaskEdits(userId);
+        let processed = false;
+        while (queued.length > 0 && get().online) {
+          const [edit, ...remaining] = queued;
+          const { boardColumnId, ...fields } = edit.patch;
+          if (Object.keys(fields).length > 0) {
+            await tasksApi.update(edit.projectId, edit.boardId, edit.taskId, fields);
+          }
+          if (boardColumnId) {
+            await tasksApi.move(edit.projectId, edit.boardId, edit.taskId, boardColumnId);
+          }
+          queued = remaining;
+          await writeQueuedTaskEdits(userId, queued);
+          set({ pendingTaskEdits: queued.length });
+          processed = true;
+        }
+        if (processed && queued.length === 0) {
+          await get().loadAll(true, { silent: true });
+        }
+      } catch (error) {
+        set({
+          error: `Could not sync offline task edits: ${
+            error instanceof Error ? error.message : 'Please try again.'
+          }`,
+        });
+      }
+    })().finally(() => {
+      queueFlushInflight = null;
+    });
+    return queueFlushInflight;
+  },
+
+  setDueDateRemindersEnabled: async (enabled) => {
+    const userId = useAuthStore.getState().user?.id;
+    if (!userId) throw new Error('You must be signed in to change reminder settings.');
+    await writeDueDateRemindersEnabled(userId, enabled);
+    set({ dueDateRemindersEnabled: enabled });
+  },
 
   loadAll: async (isRefresh = false, opts) => {
     // Deduped: focus/AppState revalidation racing a mount or pull-to-refresh
@@ -359,6 +592,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           refreshing: false,
           lastLoadedAt: Date.now(),
         });
+        await persistWorkspaceSnapshot();
 
         // Phase 2: Deferred data (notifications + preferences) - non-blocking.
         void (async () => {
@@ -401,6 +635,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
               notifications: mergedNotifications,
               unreadCount: mergedUnreadCount,
               preferences: prefsRes,
+            });
+            void persistWorkspaceSnapshot().catch((error: unknown) => {
+              set({
+                error: `Could not persist offline workspace data: ${
+                  error instanceof Error ? error.message : 'storage error'
+                }`,
+              });
             });
 
             // Play notification sound when new unread notifications arrive
@@ -613,25 +854,86 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   toggleTaskDone: async (task) => {
     try {
-      const ws = await projectsApi.getWorkspace(task.projectId);
-      const board = ws.boards.find((b) => b.id === task.boardId) ?? ws.boards[0];
-      if (!board) return;
+      let columns = boardColumnsCache.get(`${task.projectId}:${task.boardId}`)?.columns;
+      if (!columns && get().online) {
+        const ws = await projectsApi.getWorkspace(task.projectId);
+        const board = ws.boards.find((b) => b.id === task.boardId) ?? ws.boards[0];
+        columns = board?.columns;
+        if (columns) {
+          boardColumnsCache.set(`${task.projectId}:${task.boardId}`, {
+            columns,
+            fetchedAt: Date.now(),
+          });
+        }
+      }
+      if (!columns) {
+        set({ error: 'Task status is unavailable offline until this board has been loaded.' });
+        return;
+      }
       const isDone = task.columnType === 'DONE';
       const targetCol: BoardColumn | undefined = isDone
-        ? board.columns.find((c) => c.type === 'TODO') ?? board.columns[0]
-        : board.columns.find((c) => c.type === 'DONE');
+        ? columns.find((c) => c.type === 'TODO') ?? columns[0]
+        : columns.find((c) => c.type === 'DONE');
       if (!targetCol || targetCol.id === task.boardColumnId) return;
-      await tasksApi.move(task.projectId, board.id, task.id, targetCol.id);
+      if (!get().online) {
+        await queueOfflineTaskEdit(task, { boardColumnId: targetCol.id });
+        return;
+      }
+      await tasksApi.move(task.projectId, task.boardId, task.id, targetCol.id);
       invalidateBoardColumns(task.projectId);
       await get().loadAll(true);
-    } catch {
-      // ignore optimistic toggle failure
+    } catch (error) {
+      if (isNetworkFailure(error)) {
+        const columns = boardColumnsCache.get(`${task.projectId}:${task.boardId}`)?.columns;
+        const isDone = task.columnType === 'DONE';
+        const targetColumn = isDone
+          ? columns?.find((column) => column.type === 'TODO') ?? columns?.[0]
+          : columns?.find((column) => column.type === 'DONE');
+        if (targetColumn && targetColumn.id !== task.boardColumnId) {
+          try {
+            await queueOfflineTaskEdit(task, { boardColumnId: targetColumn.id });
+            return;
+          } catch (queueError) {
+            set({
+              error: `Could not save this task change offline: ${
+                queueError instanceof Error ? queueError.message : 'storage error'
+              }`,
+            });
+            return;
+          }
+        }
+      }
+      set({
+        error: error instanceof Error ? error.message : 'Could not change task status.',
+      });
     }
   },
 
   getTaskBoardColumns: async (task) => {
     const cacheKey = `${task.projectId}:${task.boardId}`;
     const cached = boardColumnsCache.get(cacheKey);
+    if (!cached && !get().online) {
+      const userId = useAuthStore.getState().user?.id;
+      if (!userId) return [];
+      try {
+        const offlineProject = await readOfflineProject(userId, task.projectId);
+        if (!offlineProject) return [];
+        const board = offlineProject.boards.find((item) => item.id === task.boardId);
+        if (!board) return [];
+        boardColumnsCache.set(cacheKey, {
+          columns: board.columns,
+          fetchedAt: offlineProject.savedAt,
+        });
+        return board.columns;
+      } catch (error) {
+        set({
+          error: `Could not restore offline board columns: ${
+            error instanceof Error ? error.message : 'storage error'
+          }`,
+        });
+        return [];
+      }
+    }
     const fetchFresh = async (): Promise<BoardColumn[]> => {
       const inflight = boardColumnsInflight.get(cacheKey);
       if (inflight) return inflight;
@@ -641,6 +943,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           const board = ws.boards.find((b) => b.id === task.boardId) ?? ws.boards[0];
           const columns = board?.columns ?? [];
           boardColumnsCache.set(cacheKey, { columns, fetchedAt: Date.now() });
+        void persistWorkspaceSnapshot().catch((error: unknown) => {
+          set({
+            error: `Could not persist offline board data: ${
+              error instanceof Error ? error.message : 'storage error'
+            }`,
+          });
+        });
           return columns;
         } catch {
           return cached?.columns ?? [];
@@ -664,6 +973,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   updateTask: async (task, patch) => {
+    const queuedPatch: QueuedTaskEdit['patch'] = {};
+    if (patch.title !== undefined) queuedPatch.title = patch.title;
+    if (patch.description !== undefined) queuedPatch.description = patch.description;
+    if (patch.priority !== undefined) queuedPatch.priority = patch.priority;
+    if (patch.dueDate !== undefined) queuedPatch.dueDate = patch.dueDate;
+    if (patch.boardColumnId !== undefined) queuedPatch.boardColumnId = patch.boardColumnId;
+
+    if (!get().online) {
+      try {
+        await queueOfflineTaskEdit(task, queuedPatch);
+        return true;
+      } catch (err) {
+        set({
+          error: `Could not save this task change offline: ${
+            err instanceof Error ? err.message : 'storage error'
+          }`,
+        });
+        return false;
+      }
+    }
+
     try {
       const input: {
         title?: string;
@@ -693,6 +1023,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       await get().loadAll(true);
       return true;
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        try {
+          await queueOfflineTaskEdit(task, queuedPatch);
+          return true;
+        } catch (queueError) {
+          set({
+            error: `Could not save this task change offline: ${
+              queueError instanceof Error ? queueError.message : 'storage error'
+            }`,
+          });
+          return false;
+        }
+      }
       set({ error: err instanceof Error ? err.message : 'Failed to update task' });
       return false;
     }
@@ -962,6 +1305,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       preferences: null,
       error: null,
       lastLoadedAt: null,
+      online: true,
+      pendingTaskEdits: 0,
+      dueDateRemindersEnabled: false,
+      offlineHydratedUserId: null,
     });
   },
 }));

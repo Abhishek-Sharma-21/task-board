@@ -34,6 +34,12 @@ export interface AiStaticResponseMetadata {
 
 export interface AiMessageMetadata {
   result?: Array<Record<string, unknown>>;
+  createdProject?: {
+    projectId: string;
+    organizationId: string;
+    name: string;
+    workspaceType: string;
+  };
   awaitingClarification?: boolean;
   staticResponse?: AiStaticResponseMetadata;
 }

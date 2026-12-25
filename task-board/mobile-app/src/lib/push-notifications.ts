@@ -91,29 +91,19 @@ export async function savePushTokenToBackend(token: string): Promise<void> {
 }
 
 /** Set up notification listeners for foreground/background handling. */
-export function setupNotificationListeners(): () => void {
-  const foregroundSubscription = Notifications.addNotificationReceivedListener(
-    (notification) => {
-      // Handle notification received while app is in foreground
-      console.log('Foreground notification:', notification);
-      // Could trigger a local state update or show a custom in-app banner
-    }
-  );
-
+export function setupNotificationListeners(
+  onNotificationAction: (data: Record<string, unknown>) => void,
+): () => void {
   const responseSubscription = Notifications.addNotificationResponseReceivedListener(
     (response) => {
-      // Handle user tapping on notification (app opened from background/closed)
-      console.log('Notification response:', response);
-      const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-      if (data?.actionUrl) {
-        // Navigate to the relevant screen
-        // This requires access to navigation - handled in RootNavigator
-      }
+      const data = response.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      if (data) onNotificationAction(data);
     }
   );
 
   return () => {
-    foregroundSubscription.remove();
     responseSubscription.remove();
   };
 }

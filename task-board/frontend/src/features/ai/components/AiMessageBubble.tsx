@@ -1,4 +1,5 @@
-import { HelpCircle, Sparkles, User } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, HelpCircle, Sparkles, User } from 'lucide-react';
 import type { AiMessage } from '../types/ai.types';
 import { AiStaticResultView } from './AiStaticResultView';
 import { AiTaskResultCard } from './AiTaskResultCard';
@@ -12,13 +13,20 @@ function formatMessageTime(value: string): string {
 export function AiMessageBubble({ message }: { message: AiMessage }) {
   const isUser = message.role === 'USER';
   const results = message.result ?? [];
+  const createdProject = message.createdProject;
+  const projectPath = createdProject
+    ? createdProject.workspaceType === 'PERSONAL'
+      ? `/personal/projects/${createdProject.projectId}`
+      : `/organizations/${createdProject.organizationId}/projects/${createdProject.projectId}`
+    : null;
   const staticResponse =
     !isUser && !message.awaitingClarification
       ? message.staticResponse
       : undefined;
   const showResults =
     !isUser && !message.awaitingClarification && results.length > 0;
-  const hasStructuredContent = showResults || Boolean(staticResponse);
+  const hasStructuredContent =
+    showResults || Boolean(staticResponse) || Boolean(createdProject);
   const timeLabel = formatMessageTime(message.createdAt);
 
   return (
@@ -62,6 +70,16 @@ export function AiMessageBubble({ message }: { message: AiMessage }) {
                   />
                 ))}
               </div>
+            </div>
+          )}
+
+          {!isUser && createdProject && projectPath && (
+            <div className="ai-results">
+              <div className="ai-results-head">Created project</div>
+              <Link className="ai-task-card ai-created-project-card" to={projectPath}>
+                <strong>{createdProject.name}</strong>
+                <span>Open project <ArrowUpRight size={14} aria-hidden="true" /></span>
+              </Link>
             </div>
           )}
         </div>

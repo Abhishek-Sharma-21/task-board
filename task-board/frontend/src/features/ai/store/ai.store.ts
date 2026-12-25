@@ -45,7 +45,10 @@ interface AiState {
   loadingMoreConversations: boolean;
   conversationsError: string | null;
   deletingConversationId: string | null;
-  sendMessage: (message: string) => Promise<boolean>;
+  sendMessage: (
+    message: string,
+    context?: { organizationId?: string },
+  ) => Promise<boolean>;
   sendStaticPrompt: (promptType: AiStaticPromptType) => Promise<boolean>;
   loadHistory: () => Promise<void>;
   loadOlderMessages: () => Promise<void>;
@@ -258,6 +261,7 @@ function buildAssistantMessage(response: AiQueryResponse, createdAt: string): Ai
     content: response.aiResponse || 'I could not generate a response. Please try rephrasing your question.',
     createdAt,
     result: response.awaitingClarification ? [] : normalizeResults(response.result),
+    createdProject: response.awaitingClarification ? undefined : response.createdProject,
     awaitingClarification: Boolean(response.awaitingClarification),
   };
 }
@@ -269,7 +273,7 @@ export const useAiStore = create<AiState>()(
 
       clearError: () => set({ error: null }),
 
-      sendMessage: async (rawMessage) => {
+      sendMessage: async (rawMessage, context) => {
         const message = rawMessage.trim().slice(0, MAX_MESSAGE_LENGTH);
         const state = get();
         if (!message || state.sending) return false;
@@ -280,6 +284,9 @@ export const useAiStore = create<AiState>()(
           const response = await aiApi.query(
             {
               message,
+              ...(context?.organizationId
+                ? { organizationId: context.organizationId }
+                : {}),
               ...(state.threadId ? { threadId: state.threadId } : {}),
             },
             getToken(),

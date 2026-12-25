@@ -31,6 +31,12 @@ export interface AiQueryResponse {
   aiResponse: string;
   awaitingClarification: boolean;
   result?: AiTaskResult[];
+  createdProject?: {
+    projectId: string;
+    organizationId: string;
+    name: string;
+    workspaceType: WorkspaceType;
+  };
 }
 
 export type AiStaticPromptType =
@@ -68,6 +74,12 @@ export interface AiMessage {
   content: string;
   createdAt: string;
   result?: AiTaskResult[];
+  createdProject?: {
+    projectId: string;
+    organizationId: string;
+    name: string;
+    workspaceType: 'PERSONAL' | 'ORGANIZATION';
+  };
   awaitingClarification?: boolean;
   staticResponse?: AiStaticResponseMetadata;
 }

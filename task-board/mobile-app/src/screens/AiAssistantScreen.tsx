@@ -16,9 +16,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowRight, Clock3, History, Plus, Trash2, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { formatDueShort, ScreenHeader } from '../components/Common';
+import { formatDueShort, OfflineStatusBanner, ScreenHeader } from '../components/Common';
 import { AiRobotMascot } from '../components/Illustrations';
 import { aiApi, tasksApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useWorkspaceStore } from '../store/workspace.store';
 import type {
@@ -36,6 +37,12 @@ interface ChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   tasks?: AiTaskResult[];
+  createdProject?: {
+    projectId: string;
+    organizationId: string;
+    name: string;
+    workspaceType: 'PERSONAL' | 'ORGANIZATION';
+  };
   staticResponse?: AiStaticResponseMetadata;
 }
 
@@ -45,6 +52,21 @@ const STATIC_PROMPTS: { type: AiStaticPromptType; label: string }[] = [
   { type: 'SHOW_TODAYS_TASKS', label: "Show today's tasks" },
   { type: 'SHOW_TASK_SUMMARY', label: 'Show task summary' },
 ];
+
+function getAssistantErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.status === 403
+      ? `Access blocked. ${error.message}`
+      : error.message;
+  }
+  if (
+    error instanceof Error &&
+    /network|fetch|offline|connection/i.test(error.message)
+  ) {
+    return 'Connection lost. I could not confirm whether the request completed. Check the project before trying again.';
+  }
+  return error instanceof Error ? error.message : 'Please try again.';
+}
 
 function toAiTask(task: {
   id: string;
@@ -80,6 +102,7 @@ function toChatMessage(message: AiMessage): ChatMessage {
     sender: message.role === 'USER' ? 'user' : 'assistant',
     text: message.content,
     tasks: message.result ?? [],
+    createdProject: message.createdProject,
     staticResponse: message.staticResponse,
   };
 }
@@ -88,6 +111,8 @@ export function AiAssistantScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const user = useAuthStore((s) => s.user);
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
+  const online = useWorkspaceStore((s) => s.online);
+  const pendingTaskEdits = useWorkspaceStore((s) => s.pendingTaskEdits);
   const personalWorkspaceId = useWorkspaceStore((s) => s.personalWorkspace?.id);
   const selectWorkspace = useWorkspaceStore((s) => s.selectWorkspace);
   const [input, setInput] = useState('');
@@ -98,6 +123,7 @@ export function AiAssistantScreen() {
   const [recentChats, setRecentChats] = useState<AiConversationSummary[]>([]);
   const [loadingRecent, setLoadingRecent] = useState(false);
   const [loadingMoreRecent, setLoadingMoreRecent] = useState(false);
+  const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [recentCursor, setRecentCursor] = useState<string | null>(null);
   const [hasMoreRecent, setHasMoreRecent] = useState(false);
   const nextMsgId = useRef(0);
@@ -112,8 +138,9 @@ export function AiAssistantScreen() {
     if (!trimmed || sending) return;
     setInput('');
     setSending(true);
+    const userMessageId = `u-${nextMsgId.current++}`;
     setMessages((prev) => [...prev, {
-      id: `u-${nextMsgId.current++}`,
+      id: userMessageId,
       sender: 'user',
       text: trimmed,
     }]);
@@ -122,9 +149,7 @@ export function AiAssistantScreen() {
       const response = await aiApi.query({
         message: trimmed,
         ...(threadId ? { threadId } : {}),
-        ...(activeWorkspaceId && activeWorkspaceId !== personalWorkspaceId
-          ? { organizationId: activeWorkspaceId }
-          : {}),
+        ...(activeWorkspaceId ? { organizationId: activeWorkspaceId } : {}),
       });
       setThreadId(response.threadId);
       setMessages((prev) => [...prev, {
@@ -134,15 +159,16 @@ export function AiAssistantScreen() {
           ? 'Could you clarify what you would like me to find?'
           : 'I could not find a response for that request.'),
         tasks: response.result ?? [],
+        createdProject: response.createdProject,
       }]);
       void refreshRecentChats();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Please try again.';
-      setMessages((prev) => [...prev, {
+      setMessages((prev) => [...prev.filter((item) => item.id !== userMessageId), {
         id: `a-${nextMsgId.current++}`,
         sender: 'assistant',
-        text: `I could not reach the AI service. ${message}`,
+        text: `I could not complete that request. ${getAssistantErrorMessage(error)}`,
       }]);
+      setInput(trimmed);
     } finally {
       setSending(false);
     }
@@ -235,15 +261,16 @@ export function AiAssistantScreen() {
 
   const refreshRecentChats = async () => {
     setLoadingRecent(true);
+    setRecentChatsError(null);
     try {
       const response = await aiApi.getConversations();
       setRecentChats(response.data);
       setRecentCursor(response.nextCursor);
       setHasMoreRecent(response.hasMore);
-    } catch {
-      setRecentChats([]);
-      setRecentCursor(null);
-      setHasMoreRecent(false);
+    } catch (error) {
+      setRecentChatsError(
+        error instanceof Error ? error.message : 'Please try again.',
+      );
     } finally {
       setLoadingRecent(false);
     }
@@ -350,9 +377,11 @@ export function AiAssistantScreen() {
         }
       />
 
+      <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
+
       <KeyboardAvoidingView
         style={styles.keyboardArea}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scrollBody}
@@ -379,6 +408,12 @@ export function AiAssistantScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              {sending && (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator size="small" color={COLORS.primary} />
+                  <Text style={styles.loadingText}>Loading…</Text>
+                </View>
+              )}
             </View>
           ) : (
             <View style={styles.chatFeed}>
@@ -417,6 +452,19 @@ export function AiAssistantScreen() {
                       ))}
                     </View>
                   )}
+                  {!!message.createdProject && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open project ${message.createdProject.name}`}
+                      activeOpacity={0.75}
+                      style={styles.createdProjectCard}
+                      onPress={() => void openProject(message.createdProject!)}
+                    >
+                      <Text style={styles.createdProjectEyebrow}>PROJECT CREATED</Text>
+                      <Text style={styles.taskTitle} numberOfLines={2}>{message.createdProject.name}</Text>
+                      <Text style={styles.createdProjectAction}>Open project</Text>
+                    </TouchableOpacity>
+                  )}
                   {!!message.staticResponse && (
                     <StaticResponseView
                       response={message.staticResponse}
@@ -441,7 +489,7 @@ export function AiAssistantScreen() {
             <TextInput
               value={input}
               onChangeText={setInput}
-              placeholder="Ask about your tasks..."
+              placeholder="Ask about tasks or projects..."
               placeholderTextColor="#9AA0B5"
               style={styles.composerInput}
               onSubmitEditing={() => void sendMessage(input)}
@@ -480,6 +528,13 @@ export function AiAssistantScreen() {
             </TouchableOpacity>
             {loadingRecent && recentChats.length === 0 ? (
               <ActivityIndicator color={COLORS.primary} style={styles.recentLoader} />
+            ) : recentChatsError ? (
+              <View style={styles.recentError}>
+                <Text style={styles.recentErrorText}>{recentChatsError}</Text>
+                <TouchableOpacity onPress={() => void refreshRecentChats()}>
+                  <Text style={styles.retryButtonText}>Try again</Text>
+                </TouchableOpacity>
+              </View>
             ) : recentChats.length === 0 ? (
               <Text style={styles.emptyRecent}>No recent chats yet. Start a conversation and it will appear here.</Text>
             ) : (
@@ -620,6 +675,9 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 14, lineHeight: 20, color: COLORS.text },
   userBubbleText: { color: '#FFFFFF' },
   taskCards: { width: '100%', gap: 8 },
+  createdProjectCard: { width: '100%', backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 14, padding: 14, ...CARD_SHADOW },
+  createdProjectEyebrow: { color: COLORS.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.7, marginBottom: 5 },
+  createdProjectAction: { color: COLORS.primary, fontSize: 12, fontWeight: '700', marginTop: 9 },
   taskCard: { backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 14, padding: 13, ...CARD_SHADOW },
   taskTitle: { color: COLORS.text, fontSize: 14, fontWeight: '700' },
   taskMeta: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
@@ -628,6 +686,10 @@ const styles = StyleSheet.create({
   taskDue: { color: COLORS.textSecondary, fontSize: 12, marginTop: 4 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
   loadingText: { color: COLORS.textSecondary, fontSize: 13 },
+  retryButton: { paddingHorizontal: 10, paddingVertical: 6 },
+  retryButtonText: { color: COLORS.primary, fontSize: 13, fontWeight: '700' },
+  recentError: { alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingVertical: 30 },
+  recentErrorText: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center' },
   composerBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 10, backgroundColor: COLORS.background },
   composerInputWrap: { flex: 1, minHeight: 46, backgroundColor: COLORS.surface, borderRadius: RADIUS.full, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 16, justifyContent: 'center' },
   composerInput: { fontSize: 14, color: COLORS.text, paddingVertical: 10 },

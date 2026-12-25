@@ -334,7 +334,14 @@ export const notificationsApi = {
   },
 
   list(page = 1, limit = 30) {
-    return apiClient.get<{ data: NotificationItem[]; unreadCount: number }>(
+    return apiClient.get<{
+      data: (NotificationItem & {
+        projectId?: string | null;
+        type?: string;
+        actor?: { id: string; name: string; email?: string } | null;
+      })[];
+      unreadCount: number;
+    }>(
       `/notifications?page=${page}&limit=${limit}`,
     );
   },

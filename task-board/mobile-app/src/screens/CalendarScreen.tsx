@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,7 +11,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { formatDueShort, getPriorityMeta, ScreenHeader } from '../components/Common';
+import {
+  formatDueShort,
+  getPriorityMeta,
+  OfflineStatusBanner,
+  ScreenHeader,
+} from '../components/Common';
 import { CalendarSkeleton } from '../components/Skeleton';
 import { useWorkspaceStore } from '../store/workspace.store';
 import { CARD_SHADOW, RADIUS, type ThemeColors } from '../theme/tokens';
@@ -45,7 +51,17 @@ function isSameDay(a: Date, b: Date): boolean {
 export function CalendarScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { tasks, loading, toggleTaskDone, revalidateIfStale } = useWorkspaceStore();
+  const {
+    tasks,
+    loading,
+    refreshing,
+    error,
+    online,
+    pendingTaskEdits,
+    loadAll,
+    toggleTaskDone,
+    revalidateIfStale,
+  } = useWorkspaceStore();
 
   useFocusEffect(
     useCallback(() => {
@@ -109,10 +125,32 @@ export function CalendarScreen({ navigation }: Props) {
         onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+      <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
+
+      <ScrollView
+        contentContainerStyle={styles.scrollBody}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />
+        }
+      >
+        {error ? (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading calendar tasks"
+              onPress={() => void loadAll(true)}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <View style={styles.calendarCard}>
           <View style={styles.monthRow}>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Previous week"
               onPress={() => setSelectedDate((d) => addDays(d, -7))}
               style={styles.monthArrow}
             >
@@ -120,6 +158,8 @@ export function CalendarScreen({ navigation }: Props) {
             </TouchableOpacity>
             <Text style={styles.monthTitle}>{monthLabel}</Text>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Next week"
               onPress={() => setSelectedDate((d) => addDays(d, 7))}
               style={styles.monthArrow}
             >
@@ -141,6 +181,13 @@ export function CalendarScreen({ navigation }: Props) {
               return (
                 <TouchableOpacity
                   key={d.toISOString()}
+                  accessibilityRole="button"
+                  accessibilityLabel={d.toLocaleDateString(undefined, {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                  })}
+                  accessibilityState={{ selected: active }}
                   style={[styles.dateCell, active && styles.dateCellActive]}
                   onPress={() => {
                     setSelectedDate(d);
@@ -159,6 +206,12 @@ export function CalendarScreen({ navigation }: Props) {
             {nextWeekDays.map((d) => (
               <TouchableOpacity
                 key={d.toISOString()}
+                accessibilityRole="button"
+                accessibilityLabel={d.toLocaleDateString(undefined, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                })}
                 style={styles.dateCell}
                 onPress={() => {
                   setSelectedDate(d);
@@ -179,7 +232,11 @@ export function CalendarScreen({ navigation }: Props) {
                 ? "Today's Tasks"
                 : `Tasks for ${selectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
           </Text>
-          <TouchableOpacity onPress={() => setShowAllTasks((s) => !s)}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={showAllTasks ? 'Show tasks for selected day' : 'Show all scheduled tasks'}
+            onPress={() => setShowAllTasks((s) => !s)}
+          >
             <Text style={styles.seeAllText}>
               {showAllTasks ? 'Selected day →' : 'See all →'}
             </Text>
@@ -198,11 +255,16 @@ export function CalendarScreen({ navigation }: Props) {
               return (
                 <TouchableOpacity
                   key={task.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open task ${task.title}`}
                   activeOpacity={0.82}
                   style={styles.taskCard}
                   onPress={() => navigation.navigate('TaskDetails', { taskId: task.id })}
                 >
                   <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
+                    accessibilityState={{ checked: done }}
                     onPress={() => toggleTaskDone(task)}
                     style={[styles.radioCircle, done && styles.radioCircleDone]}
                   >
@@ -241,6 +303,22 @@ function createStyles(c: ThemeColors) {
   scrollBody: {
     paddingHorizontal: 18,
     paddingBottom: 28,
+  },
+  errorCard: {
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: c.dangerSoft,
+    gap: 8,
+  },
+  errorText: {
+    color: c.danger,
+    fontSize: 13,
+  },
+  retryText: {
+    color: c.primary,
+    fontWeight: '700',
+    fontSize: 13,
   },
   calendarCard: {
     marginTop: 4,

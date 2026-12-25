@@ -1,14 +1,18 @@
 import React, { useEffect, useRef } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState } from 'react-native';
+import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
-import { RootNavigator } from './src/navigation/RootNavigator';
+import {
+  navigateToNotification,
+  RootNavigator,
+} from './src/navigation/RootNavigator';
 import { AppBootstrapSkeleton } from './src/components/Skeleton';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { useAuthStore } from './src/store/auth.store';
 import { useWorkspaceStore } from './src/store/workspace.store';
-import { useSummaryCacheStore, WorkspaceSummaryCache } from './src/lib/swr-cache';
+import { syncTaskDueDateReminders } from './src/lib/task-reminders';
 import { configureNotifications, registerForPushNotificationsAsync, savePushTokenToBackend, setupNotificationListeners } from './src/lib/push-notifications';
 
 function ThemedStatusBar() {
@@ -17,41 +21,25 @@ function ThemedStatusBar() {
 }
 
 // Check if we have a cached workspace summary for the active workspace.
-function useCachedWorkspaceReady(): boolean {
-  const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
-  const cache = useSummaryCacheStore((s) => s.getAllEntries());
-  if (!activeWorkspaceId) return false;
-  const entry = cache[`workspace-summary:${activeWorkspaceId}`] as
-    | { data: { dashboard: unknown } }
-    | undefined;
-  return Boolean(entry?.data?.dashboard);
-}
-
 export default function App() {
   const hydrated = useAuthStore((s) => s.hydrated);
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
   const hydrate = useAuthStore((s) => s.hydrate);
   const loadAll = useWorkspaceStore((s) => s.loadAll);
+  const hydrateOfflineCache = useWorkspaceStore((s) => s.hydrateOfflineCache);
   const connectNotificationsRealtime = useWorkspaceStore((s) => s.connectNotificationsRealtime);
   const hydrateAppearanceTheme = useWorkspaceStore((s) => s.hydrateAppearanceTheme);
-  const cachedReady = useCachedWorkspaceReady();
-  const hasMountedRef = useRef(false);
-  const notificationListenerRef = useRef<(() => void) | null>(null);
+  const tasks = useWorkspaceStore((s) => s.tasks);
+  const dueDateRemindersEnabled = useWorkspaceStore((s) => s.dueDateRemindersEnabled);
+  const offlineHydratedUserId = useWorkspaceStore((s) => s.offlineHydratedUserId);
+  const setOnline = useWorkspaceStore((s) => s.setOnline);
+  const flushQueuedTaskEdits = useWorkspaceStore((s) => s.flushQueuedTaskEdits);
+  const startedUserIdRef = useRef<string | null>(null);
 
   // Configure notifications globally
   useEffect(() => {
     configureNotifications();
-  }, []);
-
-  // Handle notification clicks when app is launched from a notification
-  useEffect(() => {
-    Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response?.notification.request.content.data?.actionUrl) {
-        // Navigation handled by RootNavigator via deep linking
-        Linking.openURL(response.notification.request.content.data.actionUrl as string);
-      }
-    });
   }, []);
 
   useEffect(() => {
@@ -60,27 +48,87 @@ export default function App() {
   }, [hydrate, hydrateAppearanceTheme]);
 
   useEffect(() => {
-    if (hydrated && accessToken && user) {
-      if (hasMountedRef.current && cachedReady) {
-        // Cached workspace data exists; render immediately, revalidate in background.
-        void loadAll(false, { silent: true });
-      } else {
-        hasMountedRef.current = true;
-        loadAll();
-      }
-      void connectNotificationsRealtime(user.id);
-
-      // Register for push notifications on first login
-      registerForPushNotificationsAsync().then((token) => {
-        if (token) {
-          savePushTokenToBackend(token);
-        }
-      });
-
-      // Set up notification listeners
-      notificationListenerRef.current = setupNotificationListeners();
+    if (!hydrated || !accessToken || !user) {
+      if (!accessToken) startedUserIdRef.current = null;
+      return;
     }
-  }, [hydrated, accessToken, user, loadAll, connectNotificationsRealtime, cachedReady]);
+    if (startedUserIdRef.current === user.id) return;
+    startedUserIdRef.current = user.id;
+    let active = true;
+    void (async () => {
+      await hydrateOfflineCache(user.id);
+      if (!active) return;
+      const hasCachedWorkspace = useWorkspaceStore.getState().lastLoadedAt !== null;
+      await loadAll(false, { silent: hasCachedWorkspace });
+      if (!active) return;
+      void flushQueuedTaskEdits();
+      void connectNotificationsRealtime(user.id);
+      void registerForPushNotificationsAsync().then((token) => {
+        if (token && active) void savePushTokenToBackend(token);
+      });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [hydrated, accessToken, user?.id, hydrateOfflineCache, loadAll, connectNotificationsRealtime]);
+
+  useEffect(() => {
+    let active = true;
+    void Network.getNetworkStateAsync()
+      .then((state) => {
+        if (!active) return;
+        const online = state.isConnected !== false && state.isInternetReachable !== false;
+        setOnline(online);
+        if (online) void flushQueuedTaskEdits();
+      })
+      .catch((error: unknown) => {
+        useWorkspaceStore.getState().setOnline(false);
+        useWorkspaceStore.setState({
+          error: `Could not check network status: ${
+            error instanceof Error ? error.message : 'network state unavailable'
+          }`,
+        });
+      });
+    const subscription = Network.addNetworkStateListener((state) => {
+      const online = state.isConnected !== false && state.isInternetReachable !== false;
+      setOnline(online);
+      if (online) void flushQueuedTaskEdits();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [setOnline, flushQueuedTaskEdits]);
+
+  useEffect(() => {
+    if (!user || offlineHydratedUserId !== user.id) return;
+    void syncTaskDueDateReminders(tasks, dueDateRemindersEnabled).catch((error: unknown) => {
+      useWorkspaceStore.setState({
+        error: `Could not update task reminders: ${
+          error instanceof Error ? error.message : 'notification scheduling failed'
+        }`,
+      });
+    });
+  }, [tasks, dueDateRemindersEnabled, offlineHydratedUserId, user?.id]);
+
+  useEffect(() => {
+    if (!hydrated || !accessToken || !user) return;
+
+    let active = true;
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!active || !response) return;
+      navigateToNotification(
+        response.notification.request.content.data as Record<string, unknown>,
+      );
+      void Notifications.clearLastNotificationResponseAsync();
+    });
+
+    const cleanup = setupNotificationListeners(navigateToNotification);
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [hydrated, accessToken, user?.id]);
 
   // SWR: returning to the foreground quietly revalidates stale workspace
   // data in the background (cached UI stays on screen, no skeletons).
@@ -88,6 +136,7 @@ export default function App() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && useAuthStore.getState().accessToken) {
         void useWorkspaceStore.getState().revalidateIfStale();
+        void useWorkspaceStore.getState().flushQueuedTaskEdits();
       }
     });
     return () => subscription.remove();
@@ -98,8 +147,6 @@ export default function App() {
   useEffect(() => {
     if (hydrated && !accessToken) {
       useWorkspaceStore.getState().reset();
-      notificationListenerRef.current?.();
-      notificationListenerRef.current = null;
     }
   }, [hydrated, accessToken]);
 

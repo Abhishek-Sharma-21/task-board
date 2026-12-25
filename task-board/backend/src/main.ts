@@ -1,14 +1,34 @@
-﻿import { ValidationPipe } from '@nestjs/common';
+﻿import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { appConfig } from './config/app.config.js';
 import { getAllowedOrigins } from './config/origin-policy.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const requestLogger = new Logger('HTTP');
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.disable('x-powered-by');
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    const startedAt = process.hrtime.bigint();
+    response.on('finish', () => {
+      const durationMs =
+        Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+      const route = request.route?.path
+        ? `${request.baseUrl}${request.route.path}`
+        : request.path;
+      const message = `${request.method} ${route} ${response.statusCode} ${durationMs.toFixed(1)}ms`;
+
+      if (durationMs >= 1_000) {
+        requestLogger.warn(message);
+      } else {
+        requestLogger.log(message);
+      }
+    });
+    next();
+  });
   app.use((_request: unknown, response: { setHeader: (name: string, value: string) => void }, next: () => void) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Frame-Options', 'DENY');

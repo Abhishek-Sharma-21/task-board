@@ -21,6 +21,7 @@ import {
 } from '../types/ai.types';
 import { AiMessageBubble } from '../components/AiMessageBubble';
 import { AiRecentChats } from '../components/AiRecentChats';
+import { useOrganizationStore } from '../../organizations/store/organization.store';
 import '../ai-assistant.css';
 
 const MAX_MESSAGE_LENGTH = 1000;
@@ -68,6 +69,12 @@ export function AiAssistantPage() {
   const navigate = useNavigate();
   const { threadId: routeThreadId } = useParams<{ threadId?: string }>();
   const activeRouteThreadId = routeThreadId ?? null;
+  const selectedOrganizationId = useOrganizationStore(
+    (state) => state.selectedOrganizationId,
+  );
+  const personalWorkspaceId = useOrganizationStore(
+    (state) => state.personalWorkspace?.id,
+  );
 
   const threadId = useAiStore((s) => s.threadId);
   const messages = useAiStore((s) => s.messages);
@@ -183,7 +190,9 @@ export function AiAssistantPage() {
   async function submitText(raw: string) {
     const text = raw.trim();
     if (!text || !canInteract) return;
-    const ok = await sendMessage(text);
+    const ok = await sendMessage(text, {
+      organizationId: selectedOrganizationId ?? personalWorkspaceId ?? undefined,
+    });
     if (ok) {
       setComposer('');
       const nextThreadId = useAiStore.getState().threadId;
@@ -382,7 +391,7 @@ export function AiAssistantPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="ai-msg assistant">
+                      <div className="ai-msg assistant ai-pending-response">
                         <div
                           className="ai-avatar ai-avatar-ai"
                           aria-hidden="true"
@@ -401,6 +410,28 @@ export function AiAssistantPage() {
                               <span />
                             </span>
                             <span className="ai-typing-label">Thinking...</span>
+                          </div>
+                          <div className="ai-response-skeleton" aria-hidden="true">
+                            <div className="ai-response-skeleton-copy">
+                              <span className="skeleton" />
+                              <span className="skeleton" />
+                              <span className="skeleton" />
+                            </div>
+                            <div className="ai-response-skeleton-grid">
+                              {[0, 1].map((index) => (
+                                <div className="ai-response-skeleton-card" key={index}>
+                                  <div className="ai-response-skeleton-head">
+                                    <span className="skeleton ai-response-skeleton-icon" />
+                                    <span className="skeleton ai-response-skeleton-title" />
+                                    <span className="skeleton ai-response-skeleton-badge" />
+                                  </div>
+                                  <div className="ai-response-skeleton-meta">
+                                    <span className="skeleton ai-response-skeleton-pill" />
+                                    <span className="skeleton ai-response-skeleton-project" />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       </div>

@@ -27,7 +27,7 @@ import { ProjectListSkeleton } from '../components/Skeleton';
 import { useWorkspaceStore } from '../store/workspace.store';
 import { CARD_SHADOW, RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
-import { InputField } from '../components/Common';
+import { InputField, OfflineStatusBanner } from '../components/Common';
 import type { AppStackParamList } from '../navigation/types';
 import type { ProjectItem } from '../types/models';
 
@@ -63,7 +63,20 @@ export function ProjectsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const { projects, tasks, loading, refreshing, loadAll, revalidateIfStale, updateOrganization, deleteOrganization, organizations } = useWorkspaceStore();
+  const {
+    projects,
+    tasks,
+    loading,
+    refreshing,
+    error,
+    online,
+    pendingTaskEdits,
+    loadAll,
+    revalidateIfStale,
+    updateOrganization,
+    deleteOrganization,
+    organizations,
+  } = useWorkspaceStore();
 
   useFocusEffect(
     useCallback(() => {
@@ -112,6 +125,8 @@ export function ProjectsScreen() {
 
     return (
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Open project ${item.name}`}
         activeOpacity={0.82}
         style={styles.projectCard}
         onPress={() => navigation.navigate('ProjectDetails', { projectId: item.id })}
@@ -127,7 +142,11 @@ export function ProjectsScreen() {
           </Text>
         </View>
 
+        <OfflineStatusBanner online={online} pendingTaskEdits={pendingTaskEdits} />
+
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`More options for ${item.name}`}
           onPress={(e) => {
             e.stopPropagation();
             setProjectMenuOpen(item.id);
@@ -147,6 +166,8 @@ export function ProjectsScreen() {
           <Text style={styles.title}>Projects</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={searchOpen ? 'Close project search' : 'Search projects'}
               onPress={() => setSearchOpen((prev) => !prev)}
               style={styles.searchToggle}
             >
@@ -158,6 +179,8 @@ export function ProjectsScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Create project"
               onPress={() => navigation.navigate('CreateProject')}
               style={styles.addSquareBtn}
             >
@@ -186,6 +209,9 @@ export function ProjectsScreen() {
           return (
             <TouchableOpacity
               key={tab}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${tab} projects`}
               onPress={() => setFilter(tab)}
               style={[styles.filterPill, active && styles.filterPillActive]}
             >
@@ -211,11 +237,29 @@ export function ProjectsScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />
         }
+        ListHeaderComponent={
+          error ? (
+            <View style={styles.errorCard} accessibilityRole="alert">
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading projects"
+                onPress={() => void loadAll(true)}
+              >
+                <Text style={styles.retryText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>No projects found</Text>
+            <Text style={styles.emptyTitle}>
+              {query.trim() || filter !== 'All' ? 'No matching projects' : 'No projects found'}
+            </Text>
             <Text style={styles.emptySub}>
-              Tap the + button in the top right to create your first project.
+              {query.trim() || filter !== 'All'
+                ? 'Try another search or filter.'
+                : 'Tap the + button in the top right to create your first project.'}
             </Text>
           </View>
         }
@@ -482,6 +526,22 @@ function createStyles(c: ThemeColors) {
       paddingHorizontal: 18,
       paddingBottom: 24,
       gap: 12,
+    },
+    errorCard: {
+      padding: 14,
+      borderRadius: RADIUS.md,
+      backgroundColor: c.dangerSoft,
+      gap: 8,
+      marginBottom: 8,
+    },
+    errorText: {
+      color: c.danger,
+      fontSize: 13,
+    },
+    retryText: {
+      color: c.primary,
+      fontWeight: '700',
+      fontSize: 13,
     },
     projectCard: {
       flexDirection: 'row',

@@ -84,7 +84,7 @@ export class ProjectsService {
       membership.role !== OrganizationRole.ADMIN
     ) {
       throw new ForbiddenException(
-        'Only organization Owner and Admin can create projects',
+        `Only organization Owner and Admin can create projects. Your organization role is ${membership.role}.`,
       );
     }
 

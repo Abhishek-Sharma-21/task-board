@@ -60,7 +60,7 @@ export class AblyService {
     const tokenRequest = await this.client.auth.createTokenRequest({
       clientId: userId,
       capability: {
-        [channelName]: ['subscribe'],
+        [channelName]: ['subscribe', 'presence'],
       },
     });
 

@@ -70,6 +70,7 @@ export const TaskAgentState = new StateSchema({
     dueDate: null,
   }),
   taskDraftValidated: z.boolean().default(false),
+  taskWriteBlocked: z.boolean().default(false),
   resolvedTaskTarget: z
     .object({
       taskId: z.string().nullable(),
@@ -109,18 +110,24 @@ export const TaskAgentState = new StateSchema({
       z.object({
         taskId: z.string(),
         taskName: z.string(),
-        projectName: z.string(),
+        projectName: z.string().nullable(),
         projectId: z.string().optional(),
         boardId: z.string().optional(),
         organizationId: z.string().nullable().optional(),
         organizationName: z.string().nullable().optional(),
         workspaceType: z.enum(['PERSONAL', 'ORGANIZATION']).nullable().optional(),
-        priority: z.string(),
-        status: z.string(),
+        priority: z.string().nullable(),
+        status: z.string().nullable(),
         dueDate: z.string().nullable(),
       }),
     )
     .default([]),
+  createdProject: z.object({
+    projectId: z.string(),
+    organizationId: z.string(),
+    name: z.string(),
+    workspaceType: z.enum(['PERSONAL', 'ORGANIZATION']),
+  }).nullable().default(null),
 });
 
 export type TaskAgentStateType = typeof TaskAgentState.State;

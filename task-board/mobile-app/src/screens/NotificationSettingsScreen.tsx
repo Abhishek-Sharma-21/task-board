@@ -11,6 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -74,6 +76,8 @@ export function NotificationSettingsScreen({ navigation }: Props) {
   const organizations = useWorkspaceStore((s) => s.organizations);
   const updatePreferences = useWorkspaceStore((s) => s.updatePreferences);
   const pauseNotifications = useWorkspaceStore((s) => s.pauseNotifications);
+  const dueDateRemindersEnabled = useWorkspaceStore((s) => s.dueDateRemindersEnabled);
+  const setDueDateRemindersEnabled = useWorkspaceStore((s) => s.setDueDateRemindersEnabled);
 
   const activeOrgId =
     activeWorkspaceId && activeWorkspaceId !== personalWorkspace?.id
@@ -95,6 +99,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
   );
   const [disableEmail, setDisableEmail] = useState(preferences?.dnd.disableEmail ?? true);
   const [saving, setSaving] = useState(false);
+  const [savingReminder, setSavingReminder] = useState(false);
   const [loadingPrefs, setLoadingPrefs] = useState(!preferences);
   const dirtyRef = useRef(false);
 
@@ -219,6 +224,33 @@ export function NotificationSettingsScreen({ navigation }: Props) {
     }
   };
 
+  const toggleDueDateReminders = async (enabled: boolean) => {
+    setSavingReminder(true);
+    try {
+      if (enabled && Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('task-reminders', {
+          name: 'Task due-date reminders',
+          importance: AndroidImportance.DEFAULT,
+        });
+      }
+      if (enabled) {
+        const permission = await Notifications.requestPermissionsAsync();
+        if (permission.status !== 'granted') {
+          notify('Notifications disabled', 'Allow notifications in your device settings to receive task reminders.');
+          return;
+        }
+      }
+      await setDueDateRemindersEnabled(enabled);
+    } catch (error) {
+      notify(
+        'Could not update reminders',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setSavingReminder(false);
+    }
+  };
+
   const handlePause = async (preset: '1h' | '4h' | 'tomorrow' | 'resume') => {
     const ok = await pauseNotifications(preset);
     if (!ok) {
@@ -328,6 +360,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                   <View style={styles.channelCell}>
                     <Text style={styles.channelLabel}>In-app</Text>
                     <Switch
+                      accessibilityLabel={`In-app notifications for ${meta.label}`}
                       value={value.inApp}
                       disabled={inAppLocked}
                       onValueChange={() => toggleChannel(meta.key, 'inApp')}
@@ -338,6 +371,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                   <View style={styles.channelCell}>
                     <Text style={styles.channelLabel}>Email</Text>
                     <Switch
+                      accessibilityLabel={`Email notifications for ${meta.label}`}
                       value={value.email}
                       disabled={emailLocked}
                       onValueChange={() => toggleChannel(meta.key, 'email')}
@@ -351,11 +385,35 @@ export function NotificationSettingsScreen({ navigation }: Props) {
           })}
         </View>
 
+        <Text style={styles.sectionTitle}>Task reminders</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.rowLabel}>Remind me before tasks are due</Text>
+              <Text style={styles.categoryDesc}>
+                Get a local notification at 9:00 AM the day before a task is due.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Remind me one day before task due dates"
+              value={dueDateRemindersEnabled}
+              disabled={savingReminder || Platform.OS === 'web'}
+              onValueChange={(enabled) => void toggleDueDateReminders(enabled)}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+          {Platform.OS === 'web' ? (
+            <Text style={styles.lockNote}>Device reminders are available in the iOS and Android apps.</Text>
+          ) : null}
+        </View>
+
         <Text style={styles.sectionTitle}>Do Not Disturb schedule</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Quiet hours</Text>
             <Switch
+              accessibilityLabel="Enable quiet hours"
               value={dndEnabled}
               onValueChange={(val) => {
                 dirtyRef.current = true;
@@ -399,6 +457,9 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                 return (
                   <TouchableOpacity
                     key={day}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`Quiet hours on ${day}`}
+                    accessibilityState={{ checked: active }}
                     style={[styles.dayChip, active && styles.dayChipActive]}
                     onPress={() => toggleDay(day)}
                   >
@@ -411,6 +472,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
             <View style={styles.row}>
               <Text style={styles.rowLabel}>Disable email during quiet hours</Text>
               <Switch
+                accessibilityLabel="Disable email during quiet hours"
                 value={disableEmail}
                 onValueChange={(val) => {
                   dirtyRef.current = true;
@@ -487,6 +549,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                   <View key={key} style={styles.row}>
                     <Text style={styles.rowLabel}>{label}</Text>
                     <Switch
+                      accessibilityLabel={`Organization rule: ${label}`}
                       value={orgSettings[key]}
                       onValueChange={(val) => {
                         orgDirtyRef.current = true;
@@ -519,6 +582,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                         <View style={styles.channelRowInline}>
                           <Text style={styles.channelLabel}>In-app</Text>
                           <Switch
+                            accessibilityLabel={`Default in-app notification for ${meta.label}`}
                             value={orgDefaults?.[meta.key]?.inApp ?? meta.defaultInApp}
                             onValueChange={() => toggleOrgMap(setOrgDefaults, meta.key, 'inApp')}
                             trackColor={{ false: colors.border, true: colors.primary }}
@@ -526,6 +590,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                           />
                           <Text style={styles.channelLabel}>Email</Text>
                           <Switch
+                            accessibilityLabel={`Default email notification for ${meta.label}`}
                             value={orgDefaults?.[meta.key]?.email ?? meta.defaultEmail}
                             onValueChange={() => toggleOrgMap(setOrgDefaults, meta.key, 'email')}
                             trackColor={{ false: colors.border, true: colors.primary }}
@@ -541,6 +606,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                         <View style={styles.channelRowInline}>
                           <Text style={styles.channelLabel}>In-app</Text>
                           <Switch
+                            accessibilityLabel={`Required in-app notification for ${meta.label}`}
                             value={orgMandatory?.[meta.key]?.inApp ?? false}
                             onValueChange={() => toggleOrgMap(setOrgMandatory, meta.key, 'inApp')}
                             trackColor={{ false: colors.border, true: colors.primary }}
@@ -548,6 +614,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
                           />
                           <Text style={styles.channelLabel}>Email</Text>
                           <Switch
+                            accessibilityLabel={`Required email notification for ${meta.label}`}
                             value={orgMandatory?.[meta.key]?.email ?? false}
                             onValueChange={() => toggleOrgMap(setOrgMandatory, meta.key, 'email')}
                             trackColor={{ false: colors.border, true: colors.primary }}

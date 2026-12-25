@@ -18,14 +18,13 @@ import {
   Trash2,
   UserCheck,
 } from 'lucide-react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { formatRelativeTime } from '../components/Common';
 import { NotificationsListSkeleton } from '../components/Skeleton';
+import { navigateToNotification } from '../navigation/RootNavigator';
 import { useWorkspaceStore } from '../store/workspace.store';
 import { CARD_SHADOW, RADIUS, type ThemeColors } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeContext';
-import type { AppStackParamList } from '../navigation/types';
 import type { NotificationItem } from '../types/models';
 
 type NotifTab = 'All' | 'Unread';
@@ -50,7 +49,6 @@ function getCategoryVisual(category: string) {
 export function NotificationsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const {
     notifications,
     unreadCount,
@@ -76,35 +74,9 @@ export function NotificationsScreen() {
 
       const metadata = (item as unknown as { metadata?: Record<string, unknown> | null })
         .metadata as Record<string, unknown> | null;
-      const projectId = metadata?.projectId as string | undefined;
-      const taskId = metadata?.taskId as string | undefined;
-      const actionUrl = metadata?.actionUrl as string | undefined;
-
-      // Deep-link via actionUrl (e.g. /projects/abc/tasks/def)
-      if (actionUrl) {
-        const taskMatch = String(actionUrl).match(/^\/projects\/([^/]+)\/tasks\/([^/]+)$/);
-        if (taskMatch) {
-          navigation.navigate('TaskDetails', { taskId: taskMatch[2] });
-          return;
-        }
-        const projectMatch = String(actionUrl).match(/^\/projects\/([^/]+)$/);
-        if (projectMatch) {
-          navigation.navigate('ProjectDetails', { projectId: projectMatch[1] });
-          return;
-        }
-      }
-
-      if (taskId) {
-        navigation.navigate('TaskDetails', { taskId });
-        return;
-      }
-
-      if (projectId) {
-        navigation.navigate('ProjectDetails', { projectId });
-        return;
-      }
+      if (metadata) void navigateToNotification(metadata);
     },
-    [navigation, markNotificationRead],
+    [markNotificationRead],
   );
 
   const [tab, setTab] = useState<NotifTab>('All');
@@ -122,6 +94,8 @@ export function NotificationsScreen() {
 
     return (
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${isUnread ? 'Unread notification' : 'Notification'}: ${item.title}. ${item.message}`}
         activeOpacity={0.82}
         style={styles.card}
         onPress={() => handleNotificationPress(item)}
@@ -151,6 +125,8 @@ export function NotificationsScreen() {
         <Text style={styles.title}>Notifications</Text>
         <View style={styles.headerActions}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open notification settings"
             onPress={() => navigation.navigate('Settings')}
             style={styles.gearBtn}
           >
@@ -166,6 +142,9 @@ export function NotificationsScreen() {
             return (
               <TouchableOpacity
                 key={t}
+                accessibilityRole="tab"
+                accessibilityLabel={`${t} notifications`}
+                accessibilityState={{ selected: active }}
                 onPress={() => setTab(t)}
                 style={[styles.pill, active && styles.pillActive]}
               >

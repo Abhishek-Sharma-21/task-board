@@ -7,6 +7,7 @@ import {
 } from '@ably/pubsub-device';
 import { chatApi } from '../api/endpoints';
 import { useSummaryCacheStore } from '../lib/swr-cache';
+import { useAuthStore } from '../store/auth.store';
 import type { ChatMessage } from '../types/models';
 
 function chatCacheKey(projectId: string): string {
@@ -25,9 +26,14 @@ export function useProjectChat(projectId: string) {
   const [sending, setSending] = useState(false);
   const [connected, setConnected] = useState(false);
   const [configured, setConfigured] = useState<boolean | null>(null);
+  const [presenceReady, setPresenceReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viewers, setViewers] = useState<
+    { memberKey: string; userId: string; name: string }[]
+  >([]);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const user = useAuthStore((state) => state.user);
 
   const upsertMessage = useCallback((incoming: ChatMessage) => {
     setMessages((prev) => {
@@ -129,6 +135,57 @@ export function useProjectChat(projectId: string) {
               removeMessage(data.id);
             }
           });
+
+          const applyPresence = (presenceMessage: {
+            action: string;
+            clientId: string;
+            memberKey: string;
+            data?: { name?: string };
+          }) => {
+            if (presenceMessage.action === 'leave' || presenceMessage.action === 'absent') {
+              setViewers((current) =>
+                current.filter((viewer) => viewer.memberKey !== presenceMessage.memberKey),
+              );
+              return;
+            }
+            setViewers((current) => {
+              const next = current.filter(
+                (viewer) => viewer.memberKey !== presenceMessage.memberKey,
+              );
+              next.push({
+                memberKey: presenceMessage.memberKey,
+                userId: presenceMessage.clientId,
+                name: presenceMessage.data?.name ?? 'Project member',
+              });
+              return next;
+            });
+          };
+
+          try {
+            await channel.presence.subscribe(
+              ['enter', 'update', 'leave', 'present', 'absent'],
+              applyPresence,
+            );
+            if (!cancelled) {
+              await channel.presence.enter({ name: user?.name ?? 'Project member' });
+              const currentViewers = await channel.presence.get();
+              if (cancelled) return;
+              setViewers(
+                currentViewers
+                  .filter((member) => member.action !== 'absent' && member.action !== 'leave')
+                  .map((member) => ({
+                    memberKey: member.memberKey,
+                    userId: member.clientId,
+                    name:
+                      (member.data as { name?: string } | null)?.name ??
+                      'Project member',
+                  })),
+              );
+              setPresenceReady(true);
+            }
+          } catch {
+            // Presence is optional; chat history and messaging remain available.
+          }
         }
       } catch {
         if (!cancelled) {
@@ -174,11 +231,12 @@ export function useProjectChat(projectId: string) {
 
     return () => {
       cancelled = true;
+      channelRef.current?.presence.unsubscribe();
       void channelRef.current?.unsubscribe();
       channelRef.current = null;
       client?.close();
     };
-  }, [projectId, upsertMessage, removeMessage]);
+  }, [projectId, upsertMessage, removeMessage, user?.name]);
 
   const sendMessage = useCallback(
     async (body: string) => {
@@ -246,7 +304,9 @@ export function useProjectChat(projectId: string) {
     sending,
     connected,
     configured,
+    presenceReady,
     error,
+    viewers,
     sendMessage,
     editMessage,
     deleteMessage,
