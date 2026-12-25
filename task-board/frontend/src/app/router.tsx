@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useRouteError } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import {
   AllTasksSkeleton,
@@ -129,7 +129,58 @@ function NotificationsSettingsPageFallback() {
   );
 }
 
-export const router = createBrowserRouter([
+function AppRouteErrorBoundary() {
+  const error = useRouteError();
+  const isChunkLoadError =
+    error instanceof Error &&
+    (error.name === 'ChunkLoadError' ||
+      /dynamically imported module|importing a module script failed|loading chunk .* failed/i.test(
+        error.message,
+      ));
+
+  return (
+    <main
+      role="alert"
+      style={{
+        minHeight: '60vh',
+        display: 'grid',
+        placeContent: 'center',
+        gap: 12,
+        padding: 24,
+        textAlign: 'center',
+      }}
+    >
+      <h1 style={{ margin: 0, color: '#20243A' }}>
+        {isChunkLoadError ? 'This page needs to be refreshed' : 'This page could not be loaded'}
+      </h1>
+      <p style={{ margin: 0, color: '#656B83' }}>
+        {isChunkLoadError
+          ? 'The app may have updated while it was open. Reload to get the latest version.'
+          : 'Something went wrong while loading this page. Reload to try again.'}
+      </p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        style={{
+          justifySelf: 'center',
+          marginTop: 8,
+          padding: '10px 18px',
+          border: 0,
+          borderRadius: 10,
+          background: '#5146E5',
+          color: '#FFFFFF',
+          font: 'inherit',
+          fontWeight: 600,
+          cursor: 'pointer',
+        }}
+      >
+        Reload app
+      </button>
+    </main>
+  );
+}
+
+const appRoutes = [
   { path: '/', element: withSuspense(<LandingPage />, <LandingSkeleton />) },
   {
     path: '/login',
@@ -180,4 +231,11 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
+];
+
+export const router = createBrowserRouter([
+  {
+    errorElement: <AppRouteErrorBoundary />,
+    children: appRoutes,
+  },
 ]);
