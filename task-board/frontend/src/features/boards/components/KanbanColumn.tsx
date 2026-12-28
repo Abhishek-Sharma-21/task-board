@@ -216,7 +216,7 @@ export function KanbanColumn({
         type="button"
         className="add"
         onClick={onAddTask}
-        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5.5 }}
       >
         <Plus size={15} /> Add task
       </button>

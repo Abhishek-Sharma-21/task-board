@@ -1,6 +1,7 @@
-﻿import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import cookieParser from 'cookie-parser';
+import compression from "compression";
+import cookieParser from "cookie-parser";
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { appConfig } from './config/app.config.js';
@@ -46,6 +47,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  await app.listen(appConfig.port);
+  app.use(compression());
+ await app.listen(appConfig.port);
 }
 await bootstrap();
