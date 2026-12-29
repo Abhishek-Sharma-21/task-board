@@ -76,9 +76,9 @@ export interface AiQueryRequest {
 }
 
 export interface AiQueryResponse {
-  threadId: string;
-  aiResponse: string;
-  awaitingClarification: boolean;
+  threadId?: string;
+  response: string;
+  awaitingClarification?: boolean;
   result?: AiTaskResult[];
   createdProject?: AiCreatedProject;
   shouldContinue?: 'TASK_QUERY' | 'CONTEXT_QUERY' | 'GREETING' | 'CLARIFY';
@@ -104,21 +104,35 @@ export interface AiRecordStaticPromptResponse {
 
 export interface AiMessagesResponse {
   threadId: string;
-  data: AiMessage[];
+  data?: AiMessage[];
+  messages?: AiMessage[];
   nextCursor: string | null;
   hasMore: boolean;
+  // Backend returns { threadId, title, messages: [...] }
+  [key: string]: unknown;
 }
 
 export interface AiConversationSummary {
   threadId: string;
   title: string;
-  preview: string;
-  lastActiveAt: string;
+  preview?: string;
+  lastActiveAt?: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AiConversationsPagination {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
 }
 
 export interface AiConversationsResponse {
   data: AiConversationSummary[];
-  nextCursor: string | null;
-  hasMore: boolean;
+  pagination?: AiConversationsPagination;
+  // Backend may return just an array (legacy)
+  [key: string]: unknown;
 }

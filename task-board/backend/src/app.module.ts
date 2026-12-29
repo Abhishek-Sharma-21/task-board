@@ -1,6 +1,8 @@
 ﻿import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
+
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -18,7 +20,15 @@ import { AiModule } from './modules/ai/ai.module.js';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 300 }]),
+    ScheduleModule.forRoot(),
+
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 300,
+      },
+    ]),
+
     DatabaseModule,
     AuthModule,
     OrganizationsModule,
@@ -32,7 +42,9 @@ import { AiModule } from './modules/ai/ai.module.js';
     ProjectFilesModule,
     AiModule,
   ],
+
   controllers: [AppController],
+
   providers: [
     AppService,
     {

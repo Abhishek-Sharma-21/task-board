@@ -1,40 +1,26 @@
 import {
   BadRequestException,
   Injectable,
-  Logger,
   NotFoundException,
-  type OnModuleDestroy,
-  type OnModuleInit,
 } from '@nestjs/common';
+
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import { randomUUID } from 'node:crypto';
+import { Repository } from 'typeorm';
+
+import { AiConversation } from './entities/ai-conversation.entity.js';
 import {
   AiMessage,
   AiMessageRole,
   AiStaticPromptType,
-  type AiMessageMetadata,
-  type AiStaticResponseMetadata,
 } from './entities/ai-message.entity.js';
+import type { AiStaticResponseMetadata } from './entities/ai-message.entity.js';
+import type { RecordStaticPromptDto } from './dtos/record-static-prompt.dto.js';
 
 import { TaskAgentService } from './agents/task-agent/task-agent.service.js';
-import { AiConversation } from './entities/ai-conversation.entity.js';
-import type {
-  AiConversationContext,
-  AiStructuredContextMessage,
-} from './types/task-agent-types.js';
 
-const CONVERSATION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const RETENTION_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const CONVERSATION_LOCK_NAMESPACE = 730001;
 const MAX_STATIC_ITEMS = 100;
 const MAX_STATIC_ITEMS_BYTES = 200_000;
 const MAX_STATIC_SUMMARY_BYTES = 20_000;
-const MAX_CONTEXT_HISTORY_MESSAGES = 10;
-const MAX_STRUCTURED_MESSAGE_SCAN = 20;
-const MAX_STRUCTURED_CONTEXT_MESSAGES = 5;
-const MAX_STRUCTURED_CONTEXT_ITEMS = 25;
-const MAX_STRUCTURED_CONTEXT_BYTES = 60_000;
 
 const STATIC_PROMPT_CONFIG: Record<
   AiStaticPromptType,
@@ -58,119 +44,101 @@ const STATIC_PROMPT_CONFIG: Record<
   },
 };
 
-export interface SaveStaticInteractionInput {
-  threadId?: string;
-  promptType: AiStaticPromptType;
-  items?: Array<Record<string, unknown>>;
-  summary?: Record<string, number>;
-  total?: number;
-}
-
 @Injectable()
-export class AiService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(AiService.name);
-  private retentionTimer?: NodeJS.Timeout;
-
+export class AiService {
   constructor(
     @InjectRepository(AiConversation)
     private readonly conversationRepository: Repository<AiConversation>,
+
     @InjectRepository(AiMessage)
     private readonly messageRepository: Repository<AiMessage>,
-    private readonly dataSource: DataSource,
+
     private readonly taskAgentService: TaskAgentService,
   ) {}
 
-  onModuleInit() {
-    this.retentionTimer = setInterval(() => {
-      void this.runRetentionSweep();
-    }, RETENTION_SWEEP_INTERVAL_MS);
-
-    this.retentionTimer.unref();
-    void this.runRetentionSweep();
-  }
-
-  onModuleDestroy() {
-    if (this.retentionTimer) {
-      clearInterval(this.retentionTimer);
-      this.retentionTimer = undefined;
-    }
-  }
-
-  async withConversationLock<T>(
-    threadId: string,
-    work: () => Promise<T>,
-  ): Promise<T> {
-    const queryRunner = this.dataSource.createQueryRunner();
-    const lockKey = `ai-conversation:${threadId}`;
-    let locked = false;
-
-    await queryRunner.connect();
-    try {
-      await queryRunner.query(
-        'SELECT pg_advisory_lock($1, hashtext($2))',
-        [CONVERSATION_LOCK_NAMESPACE, lockKey],
-      );
-      locked = true;
-      return await work();
-    } finally {
-      if (locked) {
-        try {
-          await queryRunner.query(
-            'SELECT pg_advisory_unlock($1, hashtext($2))',
-            [CONVERSATION_LOCK_NAMESPACE, lockKey],
-          );
-        } catch (error) {
-          this.logger.warn(
-            `Failed to release AI conversation lock for ${threadId}`,
-            error instanceof Error ? error.message : undefined,
-          );
-        }
-      }
-      await queryRunner.release();
-    }
-  }
-
-  async getOrCreateConversation(
+  async query(
     userId: string,
+    message: string,
     threadId?: string,
-    context?: {
-      organizationId?: string;
-      projectId?: string;
-    },
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted();
+
+    let conversation: AiConversation;
+
     if (threadId) {
-      const conversation = await this.conversationRepository.findOne({
+      const existingConversation = await this.conversationRepository.findOne({
         where: {
-          threadId,
+          id: threadId,
           userId,
         },
       });
 
-      if (!conversation) {
-        throw new NotFoundException('Conversation not found');
+      signal?.throwIfAborted();
+
+      if (!existingConversation) {
+        throw new NotFoundException('Conversation not found.');
       }
 
-      conversation.lastActiveAt = new Date();
+      conversation = existingConversation;
+    } else {
+      conversation = this.conversationRepository.create({
+        userId,
+        title: message.trim().slice(0, 200) || 'New conversation',
+      });
 
-      await this.conversationRepository.save(conversation);
-
-      return conversation;
+      conversation = await this.conversationRepository.save(conversation);
     }
 
-    const conversation = this.conversationRepository.create({
-      userId,
-      threadId: randomUUID(),
-      organizationId: context?.organizationId ?? null,
-      projectId: context?.projectId ?? null,
+    signal?.throwIfAborted();
+
+    const userMessage = this.messageRepository.create({
+      conversationId: conversation.id,
+      role: AiMessageRole.USER,
+      content: message,
     });
 
-    return this.conversationRepository.save(conversation);
+    await this.messageRepository.save(userMessage);
+
+    signal?.throwIfAborted();
+
+    const history = await this.messageRepository.find({
+      where: {
+        conversationId: conversation.id,
+      },
+      order: {
+        createdAt: 'ASC',
+      },
+    });
+
+    signal?.throwIfAborted();
+
+    const result = await this.taskAgentService.invoke(
+      userId,
+      message,
+      history,
+      signal,
+    );
+
+    signal?.throwIfAborted();
+
+    const assistantMessage = this.messageRepository.create({
+      conversationId: conversation.id,
+      role: AiMessageRole.ASSISTANT,
+      content: result.response,
+    });
+
+    await this.messageRepository.save(assistantMessage);
+    await this.conversationRepository.save(conversation);
+
+    return {
+      threadId: conversation.id,
+      response: result.response,
+      toolResults: result.toolResults,
+    };
   }
 
-  async saveStaticInteraction(
-    userId: string,
-    input: SaveStaticInteractionInput,
-  ) {
+  async saveStaticInteraction(userId: string, input: RecordStaticPromptDto) {
     const config = STATIC_PROMPT_CONFIG[input.promptType];
 
     if (!config) {
@@ -190,9 +158,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         : undefined;
 
     if (input.promptType === AiStaticPromptType.SHOW_TASK_SUMMARY && !summary) {
-      throw new BadRequestException(
-        'summary is required for SHOW_TASK_SUMMARY',
-      );
+      throw new BadRequestException('summary is required for SHOW_TASK_SUMMARY');
     }
 
     const total =
@@ -206,33 +172,169 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       ...(summary !== undefined ? { summary } : {}),
       ...(total !== undefined ? { total } : {}),
     };
-    const conversation = await this.getOrCreateConversation(
-      userId,
-      input.threadId,
-    );
     const content = this.buildStaticAssistantContent(
       input.promptType,
       items,
       summary,
       total,
     );
-    const savedMessages = await this.saveMessages(
-      conversation.id,
-      config.label,
-      content,
-      { staticResponse },
-    );
-    const userMessage = savedMessages[0];
-    const assistantMessage = savedMessages[1];
 
-    if (!userMessage || !assistantMessage) {
-      throw new Error('Failed to save static prompt messages');
+    const saved = await this.conversationRepository.manager.transaction(
+      async (manager) => {
+        const conversationRepository = manager.getRepository(AiConversation);
+        const messageRepository = manager.getRepository(AiMessage);
+        let conversation: AiConversation | null = null;
+
+        if (input.threadId) {
+          conversation = await conversationRepository.findOne({
+            where: {
+              id: input.threadId,
+              userId,
+            },
+          });
+
+          if (!conversation) {
+            throw new NotFoundException('Conversation not found.');
+          }
+        } else {
+          conversation = await conversationRepository.save(
+            conversationRepository.create({
+              userId,
+              title: config.label.slice(0, 200),
+            }),
+          );
+        }
+
+        const baseTime = Date.now();
+        const messages = messageRepository.create([
+          {
+            conversationId: conversation.id,
+            role: AiMessageRole.USER,
+            content: config.label,
+            metadata: null,
+            createdAt: new Date(baseTime),
+          },
+          {
+            conversationId: conversation.id,
+            role: AiMessageRole.ASSISTANT,
+            content,
+            metadata: { staticResponse },
+            createdAt: new Date(baseTime + 1),
+          },
+        ]);
+        const savedMessages = await messageRepository.save(messages);
+        await conversationRepository.save(conversation);
+
+        return {
+          conversation,
+          userMessage: savedMessages[0],
+          assistantMessage: savedMessages[1],
+        };
+      },
+    );
+
+    if (!saved.userMessage || !saved.assistantMessage) {
+      throw new Error('Failed to save static prompt messages.');
     }
 
     return {
-      threadId: conversation.threadId,
-      userMessage: this.toMessageResponse(userMessage),
-      assistantMessage: this.toMessageResponse(assistantMessage),
+      threadId: saved.conversation.id,
+      userMessage: this.toMessageResponse(saved.userMessage),
+      assistantMessage: this.toMessageResponse(saved.assistantMessage),
+    };
+  }
+
+  async getRecentConversations(
+    userId: string,
+    page: number = 1,
+    limit: number = 10,
+  ) {
+    const currentPage = Math.max(Number(page) || 1, 1);
+    const pageSize = Math.min(Math.max(Number(limit) || 10, 1), 50);
+
+    const [conversations, total] =
+      await this.conversationRepository.findAndCount({
+        where: { userId },
+        order: {
+          updatedAt: 'DESC',
+          id: 'DESC',
+        },
+        skip: (currentPage - 1) * pageSize,
+        take: pageSize,
+      });
+
+    return {
+      data: conversations.map((conversation) => ({
+        threadId: conversation.id,
+        title: conversation.title,
+        createdAt: conversation.createdAt,
+        updatedAt: conversation.updatedAt,
+      })),
+      pagination: {
+        total,
+        page: currentPage,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
+        hasNextPage: currentPage * pageSize < total,
+        hasPreviousPage: currentPage > 1,
+      },
+    };
+  }
+
+  async getConversationMessages(userId: string, threadId: string) {
+    const conversation = await this.conversationRepository.findOne({
+      where: {
+        id: threadId,
+        userId,
+      },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    const messages = await this.messageRepository.find({
+      where: {
+        conversationId: conversation.id,
+      },
+      order: {
+        createdAt: 'ASC',
+      },
+    });
+
+    return {
+      threadId: conversation.id,
+      title: conversation.title,
+      messages: messages.map((message) => this.toMessageResponse(message)),
+    };
+  }
+
+  async deleteConversation(userId: string, threadId: string) {
+    const conversation = await this.conversationRepository.findOne({
+      where: {
+        id: threadId,
+        userId,
+      },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    // Delete all messages belonging to this conversation.
+    await this.messageRepository.delete({
+      conversationId: threadId,
+    });
+
+    // Delete the conversation.
+    await this.conversationRepository.delete({
+      id: threadId,
+      userId,
+    });
+
+    return {
+      message: 'Conversation deleted successfully.',
+      threadId,
     };
   }
 
@@ -243,9 +345,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
   ) {
     if (items === undefined) {
       if (required) {
-        throw new BadRequestException(
-          `items is required for ${promptType}`,
-        );
+        throw new BadRequestException(`items is required for ${promptType}`);
       }
 
       return undefined;
@@ -323,9 +423,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (!Number.isInteger(total) || total < 0) {
-      throw new BadRequestException(
-        'total must be a non-negative integer',
-      );
+      throw new BadRequestException('total must be a non-negative integer');
     }
 
     return total;
@@ -344,16 +442,16 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     switch (promptType) {
       case AiStaticPromptType.SHOW_MY_TASKS:
         return count === 0
-          ? 'No tasks found.'
-          : `Found ${count} ${plural('task', 'tasks')}.`;
+          ? 'You do not have any tasks yet.'
+          : `Here are your ${count} ${plural('task', 'tasks')}.`;
       case AiStaticPromptType.SHOW_TODAYS_TASKS:
         return count === 0
-          ? 'No tasks due today.'
-          : `Found ${count} ${plural('task', 'tasks')} due today.`;
+          ? 'You have no tasks due today.'
+          : `You have ${count} ${plural('task', 'tasks')} due today.`;
       case AiStaticPromptType.SHOW_MY_PROJECTS:
         return count === 0
-          ? 'No projects found.'
-          : `Found ${count} ${plural('project', 'projects')}.`;
+          ? 'You do not have any projects yet.'
+          : `Here are your ${count} ${plural('project', 'projects')}.`;
       case AiStaticPromptType.SHOW_TASK_SUMMARY: {
         const summaryValue = (key: string) => {
           const value = summary?.[key];
@@ -361,573 +459,21 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
             ? value
             : 0;
         };
-        const totalTasks = summaryValue('total');
-        const completed = summaryValue('completed');
-        const overdue = summaryValue('overdue');
-        const dueSoon = summaryValue('dueSoon');
 
-        return `Task summary: ${totalTasks} total, ${completed} completed, ${overdue} overdue, and ${dueSoon} due soon.`;
+        return `You have ${summaryValue('total')} ${plural('task', 'tasks')}: ${summaryValue('completed')} completed, ${summaryValue('overdue')} overdue, and ${summaryValue('dueSoon')} due soon.`;
       }
     }
   }
 
   private toMessageResponse(message: AiMessage) {
+    const metadata = message.metadata ?? {};
+
     return {
       id: message.id,
       role: message.role,
       content: message.content,
       createdAt: message.createdAt,
-      ...message.metadata,
+      ...metadata,
     };
-  }
-
-  async runRetentionSweep() {
-    try {
-      const deletedCount = await this.cleanupExpiredConversations();
-
-      if (deletedCount > 0) {
-        this.logger.log(
-          `AI conversation retention sweep: deleted ${deletedCount}`,
-        );
-      }
-    } catch (error) {
-      this.logger.error(
-        'AI conversation retention sweep failed',
-        error instanceof Error ? error.stack : undefined,
-      );
-    }
-  }
-
-  async cleanupExpiredConversations(now = new Date()) {
-    const cutoff = new Date(now.getTime() - CONVERSATION_RETENTION_MS);
-    const expiredConversations = await this.conversationRepository
-      .createQueryBuilder('conversation')
-      .select(['conversation.id', 'conversation.threadId'])
-      .where('conversation.createdAt <= :cutoff', { cutoff })
-      .orderBy('conversation.createdAt', 'ASC')
-      .getMany();
-
-    let deletedCount = 0;
-
-    for (const conversation of expiredConversations) {
-      try {
-        const deleted = await this.withConversationLock(
-          conversation.threadId,
-          async () => {
-            const freshConversation =
-              await this.conversationRepository.findOne({
-                where: { id: conversation.id },
-              });
-
-            if (
-              !freshConversation ||
-              freshConversation.createdAt.getTime() > cutoff.getTime()
-            ) {
-              return false;
-            }
-
-            await this.taskAgentService.deleteConversationStates([
-              freshConversation.threadId,
-            ]);
-
-            const result = await this.conversationRepository.delete({
-              id: freshConversation.id,
-            });
-
-            return (result.affected ?? 0) > 0;
-          },
-        );
-
-        if (deleted) {
-          deletedCount += 1;
-        }
-      } catch (error) {
-        this.logger.error(
-          `Failed to delete expired AI conversation ${conversation.threadId}`,
-          error instanceof Error ? error.stack : undefined,
-        );
-      }
-    }
-
-    return deletedCount;
-  }
-
-  async listConversations(userId: string, cursor?: string, limitParam?: string) {
-    const limit = this.normalizeLimit(limitParam, 10, 10);
-    const decodedCursor = cursor ? this.decodeConversationCursor(cursor) : null;
-
-    const query = this.conversationRepository
-      .createQueryBuilder('conversation')
-      .where('conversation.userId = :userId', { userId })
-      .orderBy('conversation.lastActiveAt', 'DESC')
-      .addOrderBy('conversation.id', 'DESC')
-      .take(limit + 1);
-
-    if (decodedCursor) {
-      query.andWhere(
-        '(conversation.lastActiveAt < :cursorLastActiveAt OR (conversation.lastActiveAt = :cursorLastActiveAt AND conversation.id < :cursorId))',
-        {
-          cursorLastActiveAt: decodedCursor.lastActiveAt,
-          cursorId: decodedCursor.id,
-        },
-      );
-    }
-
-    const rows = await query.getMany();
-    const hasMore = rows.length > limit;
-    const page = hasMore ? rows.slice(0, limit) : rows;
-    const oldestConversation = page[page.length - 1];
-    const conversationIds = page.map((conversation) => conversation.id);
-    const latestMessageByConversation = new Map<string, AiMessage>();
-    const firstUserMessageByConversation = new Map<string, AiMessage>();
-
-    if (conversationIds.length > 0) {
-      const [latestMessages, firstUserMessages] = await Promise.all([
-        this.messageRepository
-          .createQueryBuilder('message')
-          .distinctOn(['message.conversationId'])
-          .where('message.conversationId IN (:...conversationIds)', {
-            conversationIds,
-          })
-          .andWhere('message.isVisible = :isVisible', { isVisible: true })
-          .orderBy('message.conversationId', 'ASC')
-          .addOrderBy('message.createdAt', 'DESC')
-          .addOrderBy('message.id', 'DESC')
-          .getMany(),
-        this.messageRepository
-          .createQueryBuilder('message')
-          .distinctOn(['message.conversationId'])
-          .where('message.conversationId IN (:...conversationIds)', {
-            conversationIds,
-          })
-          .andWhere('message.isVisible = :isVisible', { isVisible: true })
-          .andWhere('message.role = :role', { role: AiMessageRole.USER })
-          .orderBy('message.conversationId', 'ASC')
-          .addOrderBy('message.createdAt', 'ASC')
-          .addOrderBy('message.id', 'ASC')
-          .getMany(),
-      ]);
-
-      for (const message of latestMessages) {
-        latestMessageByConversation.set(message.conversationId, message);
-      }
-
-      for (const message of firstUserMessages) {
-        firstUserMessageByConversation.set(message.conversationId, message);
-      }
-    }
-
-    return {
-      data: page.map((conversation) => {
-        const latestMessage = latestMessageByConversation.get(conversation.id);
-        const firstUserMessage = firstUserMessageByConversation.get(
-          conversation.id,
-        );
-        const title =
-          conversation.title?.trim() ||
-          (firstUserMessage
-            ? this.truncateText(firstUserMessage.content, 150)
-            : '') ||
-          'New conversation';
-
-        return {
-          threadId: conversation.threadId,
-          title,
-          preview: latestMessage
-            ? this.truncateText(latestMessage.content, 140)
-            : '',
-          lastActiveAt: conversation.lastActiveAt,
-          createdAt: conversation.createdAt,
-        };
-      }),
-      nextCursor:
-        hasMore && oldestConversation
-          ? this.encodeConversationCursor(oldestConversation)
-          : null,
-      hasMore,
-    };
-  }
-
-  async deleteConversation(userId: string, threadId: string) {
-    return this.withConversationLock(threadId, async () => {
-      const conversation = await this.conversationRepository.findOne({
-        where: { threadId, userId },
-      });
-
-      if (!conversation) {
-        throw new NotFoundException('Conversation not found');
-      }
-
-      await this.taskAgentService.deleteConversationStates([threadId]);
-
-      const result = await this.conversationRepository.delete({
-        id: conversation.id,
-      });
-
-      if ((result.affected ?? 0) === 0) {
-        throw new NotFoundException('Conversation not found');
-      }
-
-      return { message: 'Conversation deleted', threadId };
-    });
-  }
-
-  async saveMessages(
-    conversationId: string,
-    userMessage: string,
-    aiResponse: string,
-    metadata?: AiMessageMetadata,
-  ) {
-    const baseTime = Date.now();
-    const messages = this.messageRepository.create([
-      {
-        conversationId,
-        role: AiMessageRole.USER,
-        content: userMessage,
-        metadata: null,
-        createdAt: new Date(baseTime),
-      },
-      {
-        conversationId,
-        role: AiMessageRole.ASSISTANT,
-        content: aiResponse,
-        metadata: metadata ?? null,
-        createdAt: new Date(baseTime + 1),
-      },
-    ]);
-
-    const savedMessages = await this.messageRepository.save(messages);
-    const conversation = await this.conversationRepository.findOne({
-      where: { id: conversationId },
-    });
-    const generatedTitle =
-      conversation && !conversation.title
-        ? this.truncateText(userMessage, 150)
-        : '';
-
-    await this.conversationRepository.update(
-      { id: conversationId },
-      {
-        lastActiveAt: new Date(),
-        ...(generatedTitle ? { title: generatedTitle } : {}),
-      },
-    );
-
-    return savedMessages;
-  }
-
-  async getMessages(
-    userId: string,
-    threadId: string,
-    cursor?: string,
-    limitParam?: string,
-  ) {
-    const conversation = await this.conversationRepository.findOne({
-      where: { threadId, userId },
-    });
-
-    if (!conversation) {
-      throw new NotFoundException('Conversation not found');
-    }
-
-    const limit = this.normalizeLimit(limitParam);
-    const decodedCursor = cursor ? this.decodeCursor(cursor) : null;
-
-    const query = this.messageRepository
-      .createQueryBuilder('message')
-      .where('message.conversationId = :conversationId', {
-        conversationId: conversation.id,
-      })
-      .andWhere('message.isVisible = :isVisible', { isVisible: true })
-      .orderBy('message.createdAt', 'DESC')
-      .addOrderBy('message.id', 'DESC')
-      .take(limit + 1);
-
-    if (decodedCursor) {
-      query.andWhere(
-        '(message.createdAt < :cursorCreatedAt OR (message.createdAt = :cursorCreatedAt AND message.id < :cursorId))',
-        {
-          cursorCreatedAt: decodedCursor.createdAt,
-          cursorId: decodedCursor.id,
-        },
-      );
-    }
-
-    const rows = await query.getMany();
-    const hasMore = rows.length > limit;
-    const page = hasMore ? rows.slice(0, limit) : rows;
-    const oldestMessage = page[page.length - 1];
-
-    return {
-      threadId,
-      data: page.reverse().map((message) => ({
-        id: message.id,
-        role: message.role,
-        content: message.content,
-        createdAt: message.createdAt,
-        ...message.metadata,
-      })),
-      nextCursor:
-        hasMore && oldestMessage ? this.encodeCursor(oldestMessage) : null,
-      hasMore,
-    };
-  }
-
-  async getConversationContext(
-    userId: string,
-    threadId: string,
-  ): Promise<AiConversationContext> {
-    const conversation = await this.conversationRepository.findOne({
-      where: { threadId, userId },
-    });
-
-    if (!conversation) {
-      throw new NotFoundException('Conversation not found');
-    }
-
-    const [historyMessages, structuredMessages] = await Promise.all([
-      this.messageRepository
-        .createQueryBuilder('message')
-        .where('message.conversationId = :conversationId', {
-          conversationId: conversation.id,
-        })
-        .andWhere('message.isVisible = :isVisible', { isVisible: true })
-        .orderBy('message.createdAt', 'DESC')
-        .addOrderBy('message.id', 'DESC')
-        .take(MAX_CONTEXT_HISTORY_MESSAGES)
-        .getMany(),
-      this.messageRepository
-        .createQueryBuilder('message')
-        .where('message.conversationId = :conversationId', {
-          conversationId: conversation.id,
-        })
-        .andWhere('message.isVisible = :isVisible', { isVisible: true })
-        .andWhere('message.metadata IS NOT NULL')
-        .orderBy('message.createdAt', 'DESC')
-        .addOrderBy('message.id', 'DESC')
-        .take(MAX_STRUCTURED_MESSAGE_SCAN)
-        .getMany(),
-    ]);
-
-    return {
-      history: [...historyMessages].reverse().map((message) => ({
-        role:
-          message.role === AiMessageRole.USER
-            ? ('user' as const)
-            : ('assistant' as const),
-        content: message.content,
-      })),
-      structuredContext: this.buildStructuredContext(structuredMessages),
-    };
-  }
-
-  private buildStructuredContext(messages: AiMessage[]) {
-    const entries: AiStructuredContextMessage[] = [];
-
-    for (const message of [...messages].reverse()) {
-      const metadata = message.metadata;
-
-      if (!metadata) continue;
-
-      const result =
-        Array.isArray(metadata.result) && metadata.result.length > 0
-          ? metadata.result
-          : undefined;
-      const staticResponse = metadata.staticResponse;
-
-      if (!result && !staticResponse) continue;
-
-      const entry: AiStructuredContextMessage = {
-        createdAt: message.createdAt.toISOString(),
-        content: message.content,
-      };
-
-      if (staticResponse) {
-        entry.staticResponse = { ...staticResponse };
-      }
-
-      if (result) {
-        entry.result = [...result];
-      }
-
-      entries.push(entry);
-    }
-
-    return this.boundStructuredContext(entries);
-  }
-
-  private boundStructuredContext(entries: AiStructuredContextMessage[]) {
-    const selectedEntries = entries.slice(-MAX_STRUCTURED_CONTEXT_MESSAGES);
-    const bounded: AiStructuredContextMessage[] = [];
-    let remainingBytes = MAX_STRUCTURED_CONTEXT_BYTES;
-
-    for (let index = selectedEntries.length - 1; index >= 0; index -= 1) {
-      const entry = selectedEntries[index];
-      let candidate = this.limitStructuredEntryItems(
-        entry,
-        MAX_STRUCTURED_CONTEXT_ITEMS,
-      );
-      let size = JSON.stringify(candidate).length;
-
-      if (size > remainingBytes) {
-        const sourceItems = candidate.staticResponse?.items ?? candidate.result;
-
-        if (!sourceItems || sourceItems.length === 0) continue;
-
-        let fitted: AiStructuredContextMessage | null = null;
-
-        for (
-          let count = sourceItems.length;
-          count >= 1;
-          count = Math.floor(count / 2)
-        ) {
-          const attempt = this.limitStructuredEntryItems(entry, count);
-          const attemptSize = JSON.stringify(attempt).length;
-
-          if (attemptSize <= remainingBytes) {
-            fitted = attempt;
-            size = attemptSize;
-            break;
-          }
-        }
-
-        if (!fitted) continue;
-
-        candidate = fitted;
-      }
-
-      bounded.unshift(candidate);
-      remainingBytes -= size;
-    }
-
-    return bounded;
-  }
-
-  private limitStructuredEntryItems(
-    entry: AiStructuredContextMessage,
-    limit: number,
-  ): AiStructuredContextMessage {
-    if (entry.staticResponse?.items) {
-      return {
-        ...entry,
-        staticResponse: {
-          ...entry.staticResponse,
-          items: entry.staticResponse.items.slice(0, limit),
-        },
-      };
-    }
-
-    if (entry.result) {
-      return {
-        ...entry,
-        result: entry.result.slice(0, limit),
-      };
-    }
-
-    return entry;
-  }
-
-  private normalizeLimit(
-    limitParam?: string,
-    defaultLimit = 20,
-    maxLimit = 50,
-  ) {
-    const parsed = Number.parseInt(limitParam ?? '', 10);
-
-    if (Number.isNaN(parsed) || parsed < 1) {
-      return defaultLimit;
-    }
-
-    return Math.min(parsed, maxLimit);
-  }
-
-  private encodeConversationCursor(conversation: AiConversation) {
-    const payload = JSON.stringify({
-      lastActiveAt: conversation.lastActiveAt.toISOString(),
-      id: conversation.id,
-    });
-
-    return Buffer.from(payload, 'utf8').toString('base64url');
-  }
-
-  private decodeConversationCursor(cursor: string) {
-    try {
-      const parsed: unknown = JSON.parse(
-        Buffer.from(cursor, 'base64url').toString('utf8'),
-      );
-
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null ||
-        typeof (parsed as Record<string, unknown>).lastActiveAt !== 'string' ||
-        typeof (parsed as Record<string, unknown>).id !== 'string'
-      ) {
-        throw new Error('Invalid cursor payload');
-      }
-
-      const lastActiveAt = new Date(
-        (parsed as Record<string, string>).lastActiveAt,
-      );
-
-      if (Number.isNaN(lastActiveAt.getTime())) {
-        throw new Error('Invalid cursor date');
-      }
-
-      return {
-        lastActiveAt,
-        id: (parsed as Record<string, string>).id,
-      };
-    } catch {
-      throw new BadRequestException('Invalid pagination cursor');
-    }
-  }
-
-  private truncateText(value: string, maxLength: number) {
-    const normalized = value.replace(/\s+/g, ' ').trim();
-
-    if (normalized.length <= maxLength) {
-      return normalized;
-    }
-
-    return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
-  }
-
-  private encodeCursor(message: AiMessage) {
-    const payload = JSON.stringify({
-      createdAt: message.createdAt.toISOString(),
-      id: message.id,
-    });
-
-    return Buffer.from(payload, 'utf8').toString('base64url');
-  }
-
-  private decodeCursor(cursor: string) {
-    try {
-      const parsed: unknown = JSON.parse(
-        Buffer.from(cursor, 'base64url').toString('utf8'),
-      );
-
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null ||
-        typeof (parsed as Record<string, unknown>).createdAt !== 'string' ||
-        typeof (parsed as Record<string, unknown>).id !== 'string'
-      ) {
-        throw new Error('Invalid cursor payload');
-      }
-
-      const createdAt = new Date((parsed as Record<string, string>).createdAt);
-
-      if (Number.isNaN(createdAt.getTime())) {
-        throw new Error('Invalid cursor date');
-      }
-
-      return {
-        createdAt,
-        id: (parsed as Record<string, string>).id,
-      };
-    } catch {
-      throw new BadRequestException('Invalid pagination cursor');
-    }
   }
 }

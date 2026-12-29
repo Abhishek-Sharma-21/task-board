@@ -99,6 +99,7 @@ const NotificationsSettingsPage = lazy(() =>
     default: m.NotificationsSettingsPage,
   })),
 );
+
 const AiAssistantPage = lazy(() =>
   import('../features/ai/pages/AiAssistantPage').then((m) => ({
     default: m.AiAssistantPage,

@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Loader2, MessageSquare, Plus, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MessageSquare,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { AiConversationSummary } from '../types/ai.types';
 
 interface AiRecentChatsProps {
@@ -11,18 +20,41 @@ interface AiRecentChatsProps {
   loadingMore: boolean;
   hasPreviousPage: boolean;
   hasNextPage: boolean;
+  totalCount: number;
+  totalPages: number;
   pageNumber: number;
   error: string | null;
   deletingConversationId: string | null;
   open: boolean;
   disabled: boolean;
+  newChatDisabled: boolean;
   onSelect: (threadId: string) => void;
   onDelete: (threadId: string) => Promise<void>;
   onNewChat: () => void;
-  onPreviousPage: () => void;
-  onNextPage: () => void;
+  onPageChange: (page: number) => void;
   onRetry: () => void;
   onClose: () => void;
+}
+
+type PageToken = number | 'ellipsis';
+
+function getPageTokens(pageNumber: number, totalPages: number): PageToken[] {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  const tokens: PageToken[] = [1];
+  if (pageNumber > 3) tokens.push('ellipsis');
+
+  const start = Math.max(2, pageNumber - 1);
+  const end = Math.min(totalPages - 1, pageNumber + 1);
+  for (let page = start; page <= end; page += 1) {
+    tokens.push(page);
+  }
+
+  if (pageNumber < totalPages - 2) tokens.push('ellipsis');
+  tokens.push(totalPages);
+  return tokens;
 }
 
 function dayStart(date: Date) {
@@ -74,16 +106,18 @@ export function AiRecentChats({
   loadingMore,
   hasPreviousPage,
   hasNextPage,
+  totalCount,
+  totalPages,
   pageNumber,
   error,
   deletingConversationId,
   open,
   disabled,
+  newChatDisabled,
   onSelect,
   onDelete,
   onNewChat,
-  onPreviousPage,
-  onNextPage,
+  onPageChange,
   onRetry,
   onClose,
 }: AiRecentChatsProps) {
@@ -92,11 +126,27 @@ export function AiRecentChats({
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const visibleCount =
+    totalCount > 0 ? Math.max(totalCount, conversations.length) : conversations.length;
   const countLabel =
     loading && conversations.length === 0
       ? 'Loading...'
-      : `${conversations.length} ${conversations.length === 1 ? 'chat' : 'chats'}`;
+      : `${visibleCount} ${visibleCount === 1 ? 'chat' : 'chats'}`;
   const busy = disabled || Boolean(switchingThreadId) || Boolean(deletingConversationId);
+  const pageTokens = getPageTokens(pageNumber, totalPages);
+
+  function goToPage(page: number) {
+    if (
+      loadingMore ||
+      loading ||
+      page === pageNumber ||
+      page < 1 ||
+      page > totalPages
+    ) {
+      return;
+    }
+    onPageChange(page);
+  }
 
   function requestDelete(conversation: AiConversationSummary) {
     setDeleteError(null);
@@ -177,12 +227,20 @@ export function AiRecentChats({
           </button>
         </div>
 
-        <button type="button" className="ai-new-chat-btn" onClick={onNewChat} disabled={disabled}>
+        <button
+          type="button"
+          className="ai-new-chat-btn"
+          onClick={onNewChat}
+          disabled={newChatDisabled}
+        >
           <Plus size={15} aria-hidden="true" />
           New chat
         </button>
 
-        <div className="ai-recent-list">
+        <div
+          className={`ai-recent-list${loadingMore ? ' is-loading' : ''}`}
+          aria-busy={loading || loadingMore}
+        >
           {loading && conversations.length === 0 ? (
             <RecentChatsSkeleton />
           ) : conversations.length === 0 && !error ? (
@@ -205,17 +263,20 @@ export function AiRecentChats({
                 </div>
               )}
 
-              {conversations.map((conversation) => {
-                const isActive = conversation.threadId === activeThreadId;
-                const isSwitching = conversation.threadId === switchingThreadId;
-                const isDeleting = conversation.threadId === deletingConversationId;
-                const metaDay = formatDay(conversation.lastActiveAt);
+              <div className="ai-recent-items">
+                {conversations.map((conversation) => {
+                  const isActive = conversation.threadId === activeThreadId;
+                  const isSwitching = conversation.threadId === switchingThreadId;
+                  const isDeleting = conversation.threadId === deletingConversationId;
+                  const metaDay = formatDay(
+                    conversation.lastActiveAt ?? conversation.createdAt,
+                  );
 
-                return (
-                  <div
-                    key={conversation.threadId}
-                    className={`ai-recent-item${isActive ? ' is-active' : ''}${busy ? ' is-disabled' : ''}`}
-                  >
+                  return (
+                    <div
+                      key={conversation.threadId}
+                      className={`ai-recent-item${isActive ? ' is-active' : ''}${busy ? ' is-disabled' : ''}`}
+                    >
                     <button
                       type="button"
                       className="ai-recent-item-select"
@@ -227,18 +288,18 @@ export function AiRecentChats({
                         <span className="ai-recent-item-title">{conversation.title}</span>
                         {isSwitching ? (
                           <Loader2
-                            size={14}
+                            size={13}
                             className="ai-spin ai-recent-item-spinner"
                             aria-label="Opening chat"
                           />
                         ) : null}
+                        <span className="ai-recent-item-meta">
+                          <span className="ai-recent-active-dot" aria-hidden="true" />
+                          {metaDay}
+                        </span>
                       </span>
                       <span className="ai-recent-item-preview">
                         {conversation.preview || 'No messages yet'}
-                      </span>
-                      <span className="ai-recent-item-meta">
-                        <span className="ai-recent-active-dot" aria-hidden="true" />
-                        {`Active · ${metaDay}`}
                       </span>
                     </button>
                     <button
@@ -258,30 +319,60 @@ export function AiRecentChats({
                   </div>
                 );
               })}
+              </div>
             </>
           )}
         </div>
-        {(hasPreviousPage || hasNextPage) && (
-          <div className="ai-recent-pagination" aria-label="Recent chat pages">
+        {totalPages > 1 && (
+          <nav className="ai-recent-pagination" aria-label="Recent chat pages">
             <button
               type="button"
-              className="ai-recent-page-btn"
-              onClick={onPreviousPage}
-              disabled={!hasPreviousPage || loadingMore}
+              className="ai-recent-page-btn ai-recent-page-nav"
+              onClick={() => goToPage(pageNumber - 1)}
+              disabled={!hasPreviousPage || loadingMore || loading}
+              aria-label="Previous page"
+              title="Previous page"
             >
-              Previous
+              <ChevronLeft size={14} aria-hidden="true" />
             </button>
-            <span aria-live="polite">Page {pageNumber}</span>
+
+            <div className="ai-recent-page-numbers">
+              {pageTokens.map((token, index) =>
+                token === 'ellipsis' ? (
+                  <span
+                    key={`ellipsis-${index}`}
+                    className="ai-recent-page-ellipsis"
+                    aria-hidden="true"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={token}
+                    type="button"
+                    className={`ai-recent-page-btn${token === pageNumber ? ' is-active' : ''}`}
+                    onClick={() => goToPage(token)}
+                    disabled={loadingMore || loading}
+                    aria-current={token === pageNumber ? 'page' : undefined}
+                    aria-label={`Page ${token}`}
+                  >
+                    {token}
+                  </button>
+                ),
+              )}
+            </div>
+
             <button
               type="button"
-              className="ai-recent-page-btn"
-              onClick={onNextPage}
-              disabled={!hasNextPage || loadingMore}
+              className="ai-recent-page-btn ai-recent-page-nav"
+              onClick={() => goToPage(pageNumber + 1)}
+              disabled={!hasNextPage || loadingMore || loading}
+              aria-label="Next page"
+              title="Next page"
             >
-              {loadingMore ? <Loader2 size={13} className="ai-spin" aria-hidden="true" /> : null}
-              Next
+              <ChevronRight size={14} aria-hidden="true" />
             </button>
-          </div>
+          </nav>
         )}
       </aside>
       {pendingDelete &&

@@ -40,10 +40,17 @@ function buildQueryParams(record?: Record<string, unknown>): string {
 export const tasksApi = {
   // --- Cross-project tasks & dashboard ---
 
-  listMy(token?: string | null, filter?: TaskScopeFilter) {
+  listMy(
+    token?: string | null,
+    filter?: TaskScopeFilter,
+    signal?: AbortSignal,
+  ) {
     return apiClient.get<MyTaskItem[]>(
       `/tasks/my${buildQueryParams(filter as Record<string, unknown> | undefined)}`,
-      authHeaders(token),
+      {
+        ...authHeaders(token),
+        ...(signal ? { signal } : {}),
+      },
     );
   },
 
@@ -54,10 +61,17 @@ export const tasksApi = {
     );
   },
 
-  dashboard(token?: string | null, filter?: DashboardQuery) {
+  dashboard(
+    token?: string | null,
+    filter?: DashboardQuery,
+    signal?: AbortSignal,
+  ) {
     return apiClient.get<DashboardOverviewResponse>(
       `/tasks/dashboard${buildQueryParams(filter as Record<string, unknown> | undefined)}`,
-      authHeaders(token),
+      {
+        ...authHeaders(token),
+        ...(signal ? { signal } : {}),
+      },
     );
   },
 

@@ -8,6 +8,7 @@ import {
   ListTodo,
   Loader2,
   MessageSquare,
+  Pause,
   Plus,
   Send,
   Sparkles,
@@ -77,20 +78,22 @@ export function AiAssistantPage() {
   );
 
   const threadId = useAiStore((s) => s.threadId);
-  const messages = useAiStore((s) => s.messages);
+  const messages = useAiStore((s) => s.messages ?? []);
   const pendingMessage = useAiStore((s) => s.pendingMessage);
   const awaitingClarification = useAiStore((s) => s.awaitingClarification);
   const hasMoreHistory = useAiStore((s) => s.hasMoreHistory);
   const loadingHistory = useAiStore((s) => s.loadingHistory);
   const loadingOlder = useAiStore((s) => s.loadingOlder);
   const sending = useAiStore((s) => s.sending);
+  const isPaused = useAiStore((s) => s.isPaused);
   const error = useAiStore((s) => s.error);
   const switchingThreadId = useAiStore((s) => s.switchingThreadId);
-  const conversations = useAiStore((s) => s.conversations);
-  const conversationPageCursors = useAiStore(
-    (s) => s.conversationPageCursors,
-  );
-  const hasMoreConversations = useAiStore((s) => s.hasMoreConversations);
+  const conversations = useAiStore((s) => s.conversations ?? []);
+  const conversationPage = useAiStore((s) => s.conversationPage ?? 1);
+  const conversationTotalPages = useAiStore((s) => s.conversationTotalPages ?? 1);
+  const conversationTotalCount = useAiStore((s) => s.conversationTotalCount ?? 0);
+  const hasPreviousConversationsPage = useAiStore((s) => s.hasPreviousConversationsPage ?? false);
+  const hasNextConversationsPage = useAiStore((s) => s.hasNextConversationsPage ?? false);
   const loadingConversations = useAiStore((s) => s.loadingConversations);
   const loadingMoreConversations = useAiStore(
     (s) => s.loadingMoreConversations,
@@ -101,16 +104,12 @@ export function AiAssistantPage() {
   );
 
   const sendMessage = useAiStore((s) => s.sendMessage);
+  const stopMessage = useAiStore((s) => s.stopMessage);
   const sendStaticPrompt = useAiStore((s) => s.sendStaticPrompt);
   const loadHistory = useAiStore((s) => s.loadHistory);
   const loadOlderMessages = useAiStore((s) => s.loadOlderMessages);
   const loadConversations = useAiStore((s) => s.loadConversations);
-  const loadNextConversationsPage = useAiStore(
-    (s) => s.loadNextConversationsPage,
-  );
-  const loadPreviousConversationsPage = useAiStore(
-    (s) => s.loadPreviousConversationsPage,
-  );
+  const loadConversationsPage = useAiStore((s) => s.loadConversationsPage);
   const deleteConversation = useAiStore((s) => s.deleteConversation);
   const openConversation = useAiStore((s) => s.openConversation);
   const startNewConversation = useAiStore((s) => s.startNewConversation);
@@ -168,12 +167,14 @@ export function AiAssistantPage() {
     el.style.height = `${Math.min(el.scrollHeight || 24, 160)}px`;
   }, [composer]);
 
-  const canInteract =
+  const canSend =
     !sending &&
+    !isPaused &&
     !loadingHistory &&
     !switchingThreadId &&
     !deletingConversationId;
-  const canUseStaticPrompt = canInteract && !awaitingClarification;
+  const canStop = sending || isPaused;
+  const canUseStaticPrompt = canSend && !awaitingClarification;
 
   async function submitStaticPrompt(promptType: AiStaticPromptType) {
     if (!canUseStaticPrompt) return;
@@ -189,7 +190,7 @@ export function AiAssistantPage() {
 
   async function submitText(raw: string) {
     const text = raw.trim();
-    if (!text || !canInteract) return;
+    if (!text || !canSend) return;
     const ok = await sendMessage(text, {
       organizationId: selectedOrganizationId ?? personalWorkspaceId ?? undefined,
     });
@@ -210,6 +211,14 @@ export function AiAssistantPage() {
     void submitText(composer);
   }
 
+  async function handleStopMessage() {
+    const restored = await stopMessage();
+    if (restored) {
+      setComposer(restored);
+    }
+    textareaRef.current?.focus();
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -218,7 +227,7 @@ export function AiAssistantPage() {
   }
 
   function handleNewChat() {
-    if (sending || deletingConversationId) return;
+    if (deletingConversationId) return;
     startNewConversation();
     setComposer('');
     setRecentOpen(false);
@@ -229,7 +238,7 @@ export function AiAssistantPage() {
   }
 
   function handleSelectConversation(nextThreadId: string) {
-    if (sending || switchingThreadId || deletingConversationId) return;
+    if (sending || deletingConversationId) return;
     setRecentOpen(false);
     if (activeRouteThreadId === nextThreadId) return;
     navigate(`/ai/${nextThreadId}`);
@@ -297,7 +306,7 @@ export function AiAssistantPage() {
                   type="button"
                   className="ai-btn ai-btn-ghost"
                   onClick={handleNewChat}
-                  disabled={sending || Boolean(deletingConversationId)}
+                   disabled={Boolean(deletingConversationId)}
                 >
                   <Plus size={15} aria-hidden="true" />
                   New chat
@@ -522,16 +531,17 @@ export function AiAssistantPage() {
                         disabled={sending || loadingHistory}
                       />
                       <button
-                        type="submit"
+                        type="button"
                         className="ai-send-btn"
-                        disabled={!composer.trim() || !canInteract}
-                        aria-label="Send message"
-                        title="Send message"
+                        disabled={!canSend && !canStop}
+                        aria-label={canStop ? 'Stop generating' : 'Send message'}
+                        title={canStop ? 'Stop generation' : 'Send message'}
+                        onClick={canStop ? handleStopMessage : handleSubmit}
                       >
-                        {sending ? (
-                          <Loader2
-                            size={18}
-                            className="ai-spin"
+                        {canStop ? (
+                          <Pause
+                            size={17}
+                            fill="currentColor"
                             aria-hidden="true"
                           />
                         ) : (
@@ -568,18 +578,20 @@ export function AiAssistantPage() {
           switchingThreadId={switchingThreadId}
           loading={loadingConversations}
           loadingMore={loadingMoreConversations}
-          hasPreviousPage={conversationPageCursors.length > 1}
-          hasNextPage={hasMoreConversations}
-          pageNumber={conversationPageCursors.length}
+          hasPreviousPage={hasPreviousConversationsPage}
+          hasNextPage={hasNextConversationsPage}
+          totalCount={conversationTotalCount}
+          totalPages={conversationTotalPages}
+          pageNumber={conversationPage}
           error={conversationsError}
           deletingConversationId={deletingConversationId}
           open={recentOpen}
           disabled={sending || Boolean(deletingConversationId)}
+          newChatDisabled={Boolean(deletingConversationId)}
           onSelect={handleSelectConversation}
           onDelete={handleDeleteConversation}
           onNewChat={handleNewChat}
-          onPreviousPage={() => void loadPreviousConversationsPage()}
-          onNextPage={() => void loadNextConversationsPage()}
+          onPageChange={(page) => void loadConversationsPage(page)}
           onRetry={() => void loadConversations()}
           onClose={() => setRecentOpen(false)}
         />
