@@ -85,6 +85,33 @@ export function LoginPage() {
             <span style={{ fontSize: 14, fontWeight: 600 }}>Password</span>
             <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" type="password" required minLength={8} style={{ padding: 12, borderRadius: 12, border: '1px solid #D9D7D1', fontSize: 15 }} />
           </label>
+          {mode === 'signin' && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  clearError();
+                  const trimmedEmail = email.trim();
+                  navigate(
+                    trimmedEmail
+                      ? `/forgot-password?email=${encodeURIComponent(trimmedEmail)}`
+                      : '/forgot-password',
+                  );
+                }}
+                style={{
+                  background: 'none',
+                  border: 0,
+                  color: '#4F46E5',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontSize: 14,
+                  fontWeight: 600,
+                }}
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
           {error && <div style={{ color: '#B91C1C', fontSize: 14, background: '#FEF2F2', padding: '10px 12px', borderRadius: 10 }}>{error}</div>}
           <button className="landing-btn" type="submit" disabled={isBusy} style={{ width: '100%', marginTop: 4, opacity: isBusy ? 0.7 : 1, cursor: isBusy ? 'not-allowed' : 'pointer' }}>
             {isBusy ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign in'}

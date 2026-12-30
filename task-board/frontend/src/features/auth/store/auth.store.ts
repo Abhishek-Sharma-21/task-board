@@ -17,6 +17,9 @@ interface AuthState {
   login: (input: { email: string; password: string }) => Promise<{ requiresEmailVerification: boolean }>;
   verifyEmail: (input: { email: string; otp: string }) => Promise<void>;
   resendVerification: (email: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<string>;
+  verifyResetOtp: (input: { email: string; otp: string }) => Promise<{ resetToken: string; expiresAt: string }>;
+  resetPassword: (input: { resetToken: string; newPassword: string }) => Promise<string>;
   refresh: () => Promise<void>;
   fetchMe: () => Promise<void>;
   logout: () => Promise<void>;
@@ -148,6 +151,42 @@ export const useAuthStore = create<AuthState>()(
           set({ loading: false, pendingVerificationEmail: email });
         } catch (err) {
           set({ loading: false, error: err instanceof Error ? err.message : 'Failed to resend OTP' });
+          throw err;
+        }
+      },
+
+      requestPasswordReset: async (email) => {
+        set({ loading: true, error: null });
+        try {
+          const data = await authApi.requestPasswordReset({ email });
+          set({ loading: false });
+          return data.message;
+        } catch (err) {
+          set({ loading: false, error: err instanceof Error ? err.message : 'Failed to send reset OTP' });
+          throw err;
+        }
+      },
+
+      verifyResetOtp: async (input) => {
+        set({ loading: true, error: null });
+        try {
+          const data = await authApi.verifyResetOtp(input);
+          set({ loading: false });
+          return { resetToken: data.resetToken, expiresAt: data.expiresAt };
+        } catch (err) {
+          set({ loading: false, error: err instanceof Error ? err.message : 'Invalid or expired OTP' });
+          throw err;
+        }
+      },
+
+      resetPassword: async (input) => {
+        set({ loading: true, error: null });
+        try {
+          const data = await authApi.resetPassword(input);
+          set({ loading: false });
+          return data.message;
+        } catch (err) {
+          set({ loading: false, error: err instanceof Error ? err.message : 'Failed to reset password' });
           throw err;
         }
       },

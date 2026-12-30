@@ -32,6 +32,9 @@ const LoginPage = lazy(() =>
 const VerifyEmailPage = lazy(() =>
   import('../features/auth/pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import('../features/auth/pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
 const BoardPage = lazy(() =>
   import('../features/boards/pages/BoardPage').then((m) => ({ default: m.BoardPage })),
 );
@@ -196,6 +199,14 @@ const appRoutes = [
     element: (
       <PublicOnlyRoute>
         {withSuspense(<VerifyEmailPage />, <AuthCardSkeleton />)}
+      </PublicOnlyRoute>
+    ),
+  },
+  {
+    path: '/forgot-password',
+    element: (
+      <PublicOnlyRoute>
+        {withSuspense(<ForgotPasswordPage />, <AuthCardSkeleton />)}
       </PublicOnlyRoute>
     ),
   },

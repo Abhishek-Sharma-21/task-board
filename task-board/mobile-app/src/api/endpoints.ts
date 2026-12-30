@@ -52,6 +52,24 @@ export const authApi = {
     return apiClient.post<{ message: string }>('/auth/resend-verification', { email });
   },
 
+  requestPasswordReset(email: string) {
+    return apiClient.post<{ message: string }>('/auth/forgot-password', { email });
+  },
+
+  verifyResetOtp(email: string, otp: string) {
+    return apiClient.post<{ message: string; resetToken: string; expiresAt: string }>(
+      '/auth/verify-reset-otp',
+      { email, otp },
+    );
+  },
+
+  resetPassword(resetToken: string, newPassword: string) {
+    return apiClient.post<{ message: string }>('/auth/reset-password', {
+      resetToken,
+      newPassword,
+    });
+  },
+
   refresh(refreshToken?: string) {
     return apiClient.post<{ accessToken: string; refreshToken?: string }>(
       '/auth/refresh',

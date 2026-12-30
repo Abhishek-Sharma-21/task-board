@@ -16,3 +16,13 @@ export interface AuthResponse {
   refreshTokenExpiresAt?: string;
   requiresEmailVerification?: boolean;
 }
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface VerifyResetOtpResponse {
+  message: string;
+  resetToken: string;
+  expiresAt: string;
+}

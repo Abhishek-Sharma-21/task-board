@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -33,7 +32,7 @@ function sanitizePasswordInput(text: string): string {
   return out;
 }
 
-export function SignInScreen({ navigation }: Props) {
+export function SignInScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const {
@@ -47,11 +46,18 @@ export function SignInScreen({ navigation }: Props) {
     clearPendingVerification,
   } = useAuthStore();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(route.params?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (route.params?.email) {
+      setEmail(route.params.email);
+      setPassword('');
+    }
+  }, [route.params?.email]);
 
   const handleSignIn = async () => {
     clearError();
@@ -73,14 +79,10 @@ export function SignInScreen({ navigation }: Props) {
   };
 
   const handleForgotPassword = () => {
-    if (Platform.OS === 'web') {
-      window.alert('Password reset is managed through your TaskBoard email account.');
-    } else {
-      Alert.alert(
-        'Forgot Password',
-        'Please contact your workspace administrator or check your TaskBoard web portal.',
-      );
-    }
+    clearError();
+    setLocalError(null);
+    const trimmedEmail = email.trim();
+    navigation.navigate('ForgotPassword', trimmedEmail ? { email: trimmedEmail } : undefined);
   };
 
   const shownError = localError || error;

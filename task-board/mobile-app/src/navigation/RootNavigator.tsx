@@ -14,6 +14,7 @@ import type { AppStackParamList, AuthStackParamList, MainTabParamList } from './
 import { SplashScreen } from '../screens/SplashScreen';
 import { SignInScreen } from '../screens/SignInScreen';
 import { CreateAccountScreen } from '../screens/CreateAccountScreen';
+import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { ProjectsScreen } from '../screens/ProjectsScreen';
 import { ProjectDetailsScreen } from '../screens/ProjectDetailsScreen';
@@ -166,6 +167,7 @@ function AuthNavigator() {
         <>
           <AuthStack.Screen name="SignIn" component={SignInScreen} />
           <AuthStack.Screen name="CreateAccount" component={CreateAccountScreen} />
+          <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         </>
       )}
     </AuthStack.Navigator>

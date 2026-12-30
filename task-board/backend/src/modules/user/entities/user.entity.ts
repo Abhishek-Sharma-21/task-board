@@ -1,4 +1,11 @@
-﻿import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+﻿import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 
 export enum PlatformRole {
   SUPER_ADMIN = 'SUPER_ADMIN',
@@ -36,6 +43,22 @@ export class UserEntity {
 
   @Column({ type: 'int', default: 0 })
   emailVerificationOtpAttempts: number;
+
+  @Column({ type: 'varchar', nullable: true, default: null })
+  passwordResetOtpHash: string | null;
+
+  @Column({ type: 'timestamp', nullable: true, default: null })
+  passwordResetOtpExpiresAt: Date | null;
+
+  @Column({ type: 'int', default: 0 })
+  passwordResetOtpAttempts: number;
+
+  @Index()
+  @Column({ type: 'varchar', nullable: true, default: null })
+  passwordResetTokenHash: string | null;
+
+  @Column({ type: 'timestamp', nullable: true, default: null })
+  passwordResetTokenExpiresAt: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

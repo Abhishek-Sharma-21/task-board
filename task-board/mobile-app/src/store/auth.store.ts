@@ -75,6 +75,12 @@ interface AuthState {
   signUp: (name: string, email: string, password: string) => Promise<boolean>;
   verifyOtp: (email: string, otp: string) => Promise<boolean>;
   resendOtp: (email: string) => Promise<boolean>;
+  requestPasswordReset: (email: string) => Promise<string | null>;
+  verifyResetOtp: (
+    email: string,
+    otp: string,
+  ) => Promise<{ resetToken: string; expiresAt: string } | null>;
+  resetPassword: (resetToken: string, newPassword: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   clearError: () => void;
   clearPendingVerification: () => void;
@@ -201,6 +207,51 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         loading: false,
         error: err instanceof Error ? err.message : 'Could not resend code',
+      });
+      return false;
+    }
+  },
+
+  requestPasswordReset: async (email) => {
+    set({ loading: true, error: null });
+    try {
+      const res = await authApi.requestPasswordReset(email.trim().toLowerCase());
+      set({ loading: false });
+      return res.message;
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : 'Could not send reset code',
+      });
+      return null;
+    }
+  },
+
+  verifyResetOtp: async (email, otp) => {
+    set({ loading: true, error: null });
+    try {
+      const res = await authApi.verifyResetOtp(email.trim().toLowerCase(), otp.trim());
+      set({ loading: false });
+      return { resetToken: res.resetToken, expiresAt: res.expiresAt };
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : 'Invalid or expired OTP',
+      });
+      return null;
+    }
+  },
+
+  resetPassword: async (resetToken, newPassword) => {
+    set({ loading: true, error: null });
+    try {
+      await authApi.resetPassword(resetToken, newPassword);
+      set({ loading: false });
+      return true;
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : 'Could not reset password',
       });
       return false;
     }

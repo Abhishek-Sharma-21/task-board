@@ -9,7 +9,7 @@
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
-import { randomInt } from 'crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'crypto';
 
 import { UserEntity } from '../user/entities/user.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
@@ -30,6 +30,9 @@ import { hashRefreshToken } from '../../utils/hash-refresh-token.js';
 import { EmailService } from '../../email/email.service.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 @Injectable()
 export class AuthService {
@@ -37,6 +40,10 @@ export class AuthService {
   private readonly verificationOtpTtlMs = 10 * 60 * 1000;
   private readonly verificationOtpResendCooldownMs = 60 * 1000;
   private readonly verificationOtpMaxAttempts = 5;
+  private readonly passwordResetOtpTtlMs = 10 * 60 * 1000;
+  private readonly passwordResetOtpResendCooldownMs = 60 * 1000;
+  private readonly passwordResetOtpMaxAttempts = 5;
+  private readonly passwordResetTokenTtlMs = 15 * 60 * 1000;
 
   constructor(
     @InjectRepository(UserEntity)
@@ -59,6 +66,13 @@ export class AuthService {
 
   private generateOtp(): string {
     return String(randomInt(100000, 1000000));
+  }
+
+  private hashesMatch(actualHash: string, expectedHash: string): boolean {
+    const a = Buffer.from(actualHash, 'utf8');
+    const b = Buffer.from(expectedHash, 'utf8');
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
   }
 
   private async issueVerificationOtp(user: UserEntity) {
@@ -282,6 +296,139 @@ export class AuthService {
 
     await this.issueVerificationOtpIfNeeded(user);
     return genericResponse;
+  }
+
+  public async requestPasswordReset(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const genericResponse = {
+      message: 'If an account with that email exists, a password reset OTP has been sent.',
+    };
+
+    const user = await this.userRepo.findOne({ where: { email } });
+    if (!user) return genericResponse;
+
+    const lastIssuedAt =
+      user.passwordResetOtpHash && user.passwordResetOtpExpiresAt
+        ? user.passwordResetOtpExpiresAt.getTime() - this.passwordResetOtpTtlMs
+        : null;
+
+    if (
+      lastIssuedAt !== null &&
+      Date.now() - lastIssuedAt < this.passwordResetOtpResendCooldownMs
+    ) {
+      return genericResponse;
+    }
+
+    const otp = this.generateOtp();
+    const expiresAt = new Date(Date.now() + this.passwordResetOtpTtlMs);
+    user.passwordResetOtpHash = hashRefreshToken(otp);
+    user.passwordResetOtpExpiresAt = expiresAt;
+    user.passwordResetOtpAttempts = 0;
+    user.passwordResetTokenHash = null;
+    user.passwordResetTokenExpiresAt = null;
+    await this.userRepo.save(user);
+
+    try {
+      await this.emailService.sendPasswordResetOtpEmail(user.email, otp, expiresAt);
+    } catch (error) {
+      this.logger.error(
+        `Failed to send password reset OTP email to ${user.email}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
+    return genericResponse;
+  }
+
+  public async verifyPasswordResetOtp(dto: VerifyResetOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.userRepo.findOne({ where: { email } });
+
+    if (!user) {
+      throw new BadRequestException('Invalid email or OTP');
+    }
+
+    if (!user.passwordResetOtpHash || !user.passwordResetOtpExpiresAt) {
+      throw new BadRequestException('No password reset OTP found. Please request a new OTP.');
+    }
+
+    if (user.passwordResetOtpExpiresAt <= new Date()) {
+      throw new BadRequestException('OTP has expired. Please request a new OTP.');
+    }
+
+    if (user.passwordResetOtpAttempts >= this.passwordResetOtpMaxAttempts) {
+      throw new BadRequestException('Too many invalid attempts. Please request a new OTP.');
+    }
+
+    const otpHash = hashRefreshToken(dto.otp.trim());
+    if (!this.hashesMatch(otpHash, user.passwordResetOtpHash)) {
+      user.passwordResetOtpAttempts += 1;
+      await this.userRepo.save(user);
+      throw new BadRequestException('Invalid email or OTP');
+    }
+
+    const resetToken = randomBytes(32).toString('hex');
+    const resetTokenExpiresAt = new Date(Date.now() + this.passwordResetTokenTtlMs);
+
+    user.passwordResetOtpHash = null;
+    user.passwordResetOtpExpiresAt = null;
+    user.passwordResetOtpAttempts = 0;
+    user.passwordResetTokenHash = hashRefreshToken(resetToken);
+    user.passwordResetTokenExpiresAt = resetTokenExpiresAt;
+    await this.userRepo.save(user);
+
+    return {
+      message: 'OTP verified. You can now set a new password.',
+      resetToken,
+      expiresAt: resetTokenExpiresAt.toISOString(),
+    };
+  }
+
+  public async resetPassword(dto: ResetPasswordDto) {
+    const tokenHash = hashRefreshToken(dto.resetToken.trim());
+    const user = await this.userRepo.findOne({
+      where: { passwordResetTokenHash: tokenHash },
+    });
+
+    if (
+      !user ||
+      !user.passwordResetTokenExpiresAt ||
+      user.passwordResetTokenExpiresAt <= new Date()
+    ) {
+      throw new BadRequestException(
+        'Invalid or expired reset token. Please request a new password reset code.',
+      );
+    }
+
+    const hashedPassword = await generateHashPassword(dto.newPassword);
+
+    const updateResult = await this.userRepo.update(
+      { id: user.id, passwordResetTokenHash: tokenHash },
+      {
+        password: hashedPassword,
+        isEmailVerified: true,
+        passwordResetOtpHash: null,
+        passwordResetOtpExpiresAt: null,
+        passwordResetOtpAttempts: 0,
+        passwordResetTokenHash: null,
+        passwordResetTokenExpiresAt: null,
+        emailVerificationOtpHash: null,
+        emailVerificationOtpExpiresAt: null,
+        emailVerificationOtpAttempts: 0,
+      },
+    );
+
+    if ((updateResult.affected ?? 0) !== 1) {
+      throw new BadRequestException(
+        'Invalid or expired reset token. Please request a new password reset code.',
+      );
+    }
+
+    await this.refreshRepo.delete({ user: { id: user.id } });
+
+    return {
+      message: 'Password updated successfully. You can now sign in.',
+    };
   }
 
   // LOGOUT

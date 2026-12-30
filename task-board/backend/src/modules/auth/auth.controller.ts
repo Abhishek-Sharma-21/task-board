@@ -15,6 +15,9 @@ import { SignInDto } from './dto/signin.dto.js';
 import { SignUpDto } from './dto/signup.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { AuthService } from './auth.service.js';
 import { JwtGuard } from './guards/jwt.guard.js';
 import { refreshTokenExpiry } from '../../utils/generate-refresh-token-expiry.js';
@@ -94,6 +97,24 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   async resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerificationOtp(dto);
+  }
+
+  @Post('forgot-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestPasswordReset(dto);
+  }
+
+  @Post('verify-reset-otp')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  async verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.verifyPasswordResetOtp(dto);
+  }
+
+  @Post('reset-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Post('logout')

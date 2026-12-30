@@ -108,6 +108,44 @@ export class EmailService {
     return this.sendEmail(to, 'Verify your email address', html);
   }
 
+  async sendPasswordResetOtpEmail(to: string, otp: string, expiresAt: Date) {
+    const formattedExpiry = expiresAt.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <body style="margin:0;padding:30px 15px;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
+          <div style="max-width:520px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">
+            <div style="background-color:#1f2937;padding:28px 24px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:23px;">Reset your password</h1>
+            </div>
+            <div style="padding:30px 25px;">
+              <p style="color:#4b5563;font-size:15px;line-height:1.7;margin-top:0;">
+                Use this one-time code to reset your TaskBoard password:
+              </p>
+              <div style="text-align:center;margin:28px 0;">
+                <div style="display:inline-block;background:#f3f4f6;border:1px solid #d1d5db;border-radius:10px;padding:16px 24px;font-size:32px;font-weight:700;letter-spacing:8px;color:#111827;">
+                  ${otp}
+                </div>
+              </div>
+              <p style="color:#4b5563;font-size:14px;line-height:1.7;">
+                This password reset code expires on <strong>${formattedExpiry}</strong>.
+              </p>
+              <p style="color:#9ca3af;font-size:12px;line-height:1.6;margin-bottom:0;">
+                If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
+              </p>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    return this.sendEmail(to, 'Reset your password', html);
+  }
+
   async sendInvitationEmail(
     to: string,
     organizationName: string,

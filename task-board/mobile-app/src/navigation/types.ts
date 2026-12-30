@@ -2,8 +2,9 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type AuthStackParamList = {
   Splash: undefined;
-  SignIn: undefined;
+  SignIn: { email?: string } | undefined;
   CreateAccount: undefined;
+  ForgotPassword: { email?: string } | undefined;
 };
 
 export type MainTabParamList = {
