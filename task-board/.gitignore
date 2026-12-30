@@ -76,4 +76,7 @@ shared/dist/
 # Uploaded user files
 backend/uploads/
 
+# Local database migrations
+backend/src/database/migrations/
+
 *.zip

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, HelpCircle, Sparkles, User } from 'lucide-react';
 import type { AiMessage } from '../types/ai.types';
+import { AiMarkdown } from './AiMarkdown';
 import { AiStaticResultView } from './AiStaticResultView';
 import { AiTaskResultCard } from './AiTaskResultCard';
 
@@ -50,7 +51,11 @@ export function AiMessageBubble({ message }: { message: AiMessage }) {
             </div>
           )}
 
-          <p className="ai-bubble-text">{message.content}</p>
+          {isUser ? (
+            <p className="ai-bubble-text">{message.content}</p>
+          ) : (
+            <AiMarkdown content={message.content} />
+          )}
 
           {staticResponse && (
             <AiStaticResultView response={staticResponse} />

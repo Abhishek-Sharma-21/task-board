@@ -2,15 +2,12 @@ import { tool } from '@langchain/core/tools';
 import type { StructuredTool } from '@langchain/core/tools';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { z } from 'zod';
-
-import { ProjectsService } from '../../../../projects/projects.service.js';
-
+import { ProjectsService } from '../../../../../projects/projects.service.js';
+import { CreateProjectDto } from '../../../../../projects/dto/create-project.dto.js';
 import {
   ProjectPriority,
   ProjectStatus,
-} from '../../../../projects/entities/project.entity.js';
-
-import type { CreateProjectDto } from '../../../../projects/dto/create-project.dto.js';
+} from '../../../../../projects/entities/project.entity.js';
 
 export function createProjectTool(
   projectsService: ProjectsService,

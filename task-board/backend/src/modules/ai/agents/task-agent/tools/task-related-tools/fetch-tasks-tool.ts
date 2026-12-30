@@ -1,10 +1,10 @@
 import { tool } from '@langchain/core/tools';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { z } from 'zod';
-import { TasksService } from '../../../../tasks/tasks.service.js';
-import { WorkspaceType } from '../../../../organizations/entities/organization.entity.js';
-import { TaskPriority } from '../../../../tasks/entities/task.entity.js';
-import { BoardColumnType } from '../../../../boards/entities/board-column.entity.js';
+import { TasksService } from '../../../../../tasks/tasks.service.js';
+import { WorkspaceType } from '../../../../../organizations/entities/organization.entity.js';
+import { TaskPriority } from '../../../../../tasks/entities/task.entity.js';
+import { BoardColumnType } from '../../../../../boards/entities/board-column.entity.js';
 
 export function createFetchTasksTool(tasksService: TasksService) {
   return tool(

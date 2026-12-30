@@ -24,7 +24,9 @@
     "react-big-schedule": "^10.2.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.54.2",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.8",
+    "remark-gfm": "^4.0.1",
     "socket.io-client": "^4.8.3",
     "zod": "^4.6.7",
     "zustand": "^4.5.7"

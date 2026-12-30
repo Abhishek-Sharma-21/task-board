@@ -1,13 +1,11 @@
 import { tool } from '@langchain/core/tools';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { z } from 'zod';
-
-import { ProjectsService } from '../../../../projects/projects.service.js';
-
+import { ProjectsService } from '../../../../../projects/projects.service.js';
 import {
-  ProjectStatus,
   ProjectPriority,
-} from '../../../../projects/entities/project.entity.js';
+  ProjectStatus,
+} from '../../../../../projects/entities/project.entity.js';
 
 export function createProjectWorkspaceTool(projectsService: ProjectsService) {
   return tool(
@@ -78,33 +76,43 @@ export function createProjectWorkspaceTool(projectsService: ProjectsService) {
       name: 'project_workspace',
 
       description: `
-        Access project and collaborator information for the authenticated user.
+  Access project and collaborator information for the authenticated user.
 
-        Available actions:
+  Available actions:
 
-        1. LIST_ORGANIZATION_PROJECTS:
-           List projects inside a specific organization.
-           Requires organizationId.
-           Supports search, status, priority and pagination.
-           Organization owners and admins can see all projects.
-           Organization members can see their assigned projects.
+  1. LIST_ORGANIZATION_PROJECTS:
+     List projects inside a specific organization.
+     Requires organizationId.
+     Supports search, status, priority and pagination.
 
-        2. LIST_SHARED_PROJECTS:
-           List projects shared with the authenticated user.
+  2. LIST_SHARED_PROJECTS:
+     List projects shared with the authenticated user.
 
-        3. PROJECT_DETAILS:
-           Get details of a specific project.
-           Requires projectId.
-           Access permissions are checked by ProjectsService.
+  3. PROJECT_DETAILS:
+     Get details of a specific project.
+     Requires projectId.
+     Access permissions are checked by ProjectsService.
 
-        4. LIST_PERSONAL_COLLABORATORS:
-           List collaborators in the user's personal workspace.
-           Supports search by name or email.
+  4. LIST_PERSONAL_COLLABORATORS:
+     List collaborators in the user's personal workspace.
+     Supports search by name or email.
 
-        Use this tool for project information and collaborators.
-        Use fetch_tasks for task information.
-        Use organization_workspace for organization and membership information.
-      `,
+  IMPORTANT PROJECT IDENTIFICATION RULES:
+
+  - When the user wants to update, delete, or view a project
+    but has not provided its projectId, first search for the
+    project using the available listing actions.
+  - Use the user's project name as the search parameter.
+  - Retrieve the actual projectId from the search result.
+  - Never invent or guess a projectId.
+  - If multiple projects match, ask the user which project
+    they mean.
+  - If no project matches, inform the user.
+
+  Use update_project for updating project information.
+  Use fetch_tasks for task information.
+  Use organization_workspace for organization information.
+`,
 
       schema: z.object({
         action: z.enum([

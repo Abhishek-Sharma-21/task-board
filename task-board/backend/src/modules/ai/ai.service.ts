@@ -129,7 +129,9 @@ export class AiService {
     });
 
     await this.messageRepository.save(assistantMessage);
-    await this.conversationRepository.save(conversation);
+    await this.conversationRepository.update(conversation.id, {
+      updatedAt: new Date(),
+    });
 
     return {
       threadId: conversation.id,
@@ -223,7 +225,9 @@ export class AiService {
           },
         ]);
         const savedMessages = await messageRepository.save(messages);
-        await conversationRepository.save(conversation);
+        await conversationRepository.update(conversation.id, {
+          updatedAt: new Date(),
+        });
 
         return {
           conversation,
@@ -268,6 +272,7 @@ export class AiService {
         threadId: conversation.id,
         title: conversation.title,
         createdAt: conversation.createdAt,
+        lastActiveAt: conversation.updatedAt,
         updatedAt: conversation.updatedAt,
       })),
       pagination: {

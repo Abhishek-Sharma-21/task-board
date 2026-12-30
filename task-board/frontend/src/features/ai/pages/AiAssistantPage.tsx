@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  CalendarDays,
+  CalendarRange,
   Clock,
   FolderKanban,
   HelpCircle,
@@ -33,6 +35,11 @@ const STATIC_PROMPTS = [
   { type: 'SHOW_MY_PROJECTS', icon: FolderKanban },
   { type: 'SHOW_TODAYS_TASKS', icon: Clock },
   { type: 'SHOW_TASK_SUMMARY', icon: Sparkles },
+] as const;
+
+const QUICK_ACTIONS = [
+  { label: 'Plan my day', icon: CalendarDays },
+  { label: 'Review my week', icon: CalendarRange },
 ] as const;
 
 function ConversationSkeleton() {
@@ -186,6 +193,19 @@ export function AiAssistantPage() {
         replace: activeRouteThreadId === null,
       });
     }
+  }
+
+  async function submitQuickAction(prompt: string) {
+    if (!canUseStaticPrompt) return;
+    const ok = await sendMessage(prompt);
+    if (!ok) return;
+    const nextThreadId = useAiStore.getState().threadId;
+    if (nextThreadId && nextThreadId !== activeRouteThreadId) {
+      navigate(`/ai/${nextThreadId}`, {
+        replace: activeRouteThreadId === null,
+      });
+    }
+    textareaRef.current?.focus();
   }
 
   async function submitText(raw: string) {
@@ -486,16 +506,16 @@ export function AiAssistantPage() {
                         role="group"
                         aria-label="Quick prompts"
                       >
-                        {STATIC_PROMPTS.map(({ type, icon: Icon }) => (
+                        {QUICK_ACTIONS.map(({ label, icon: Icon }) => (
                           <button
-                            key={type}
+                            key={label}
                             type="button"
                             className="ai-quick-prompt"
-                            onClick={() => void submitStaticPrompt(type)}
+                            onClick={() => void submitQuickAction(label)}
                             disabled={!canUseStaticPrompt}
                           >
                             <Icon size={13} aria-hidden="true" />
-                            {STATIC_PROMPT_LABELS[type]}
+                            {label}
                           </button>
                         ))}
                       </div>

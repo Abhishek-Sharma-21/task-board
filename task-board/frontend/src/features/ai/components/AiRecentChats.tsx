@@ -269,7 +269,9 @@ export function AiRecentChats({
                   const isSwitching = conversation.threadId === switchingThreadId;
                   const isDeleting = conversation.threadId === deletingConversationId;
                   const metaDay = formatDay(
-                    conversation.lastActiveAt ?? conversation.createdAt,
+                    conversation.lastActiveAt ??
+                      conversation.updatedAt ??
+                      conversation.createdAt,
                   );
 
                   return (

@@ -1,9 +1,9 @@
 import { tool } from '@langchain/core/tools';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { z } from 'zod';
-import { WorkspaceType } from '../../../../organizations/entities/organization.entity.js';
-import { OrganizationsService } from '../../../../organizations/organizations.service.js';
-import { OrganizationRole } from '../../../../organizations/entities/organization-member.entity.js';
+import { OrganizationsService } from '../../../../../organizations/organizations.service.js';
+import { WorkspaceType } from '../../../../../organizations/entities/organization.entity.js';
+import { OrganizationRole } from '../../../../../organizations/entities/organization-member.entity.js';
 
 export function createOrganizationWorkspaceTool(
   organizationsService: OrganizationsService,
