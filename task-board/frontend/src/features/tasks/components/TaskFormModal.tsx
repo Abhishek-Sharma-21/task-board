@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui/Modal';
+import { MentionTextarea } from '../../../components/ui/MentionTextarea';
 import { Select } from '../../../components/ui/Select';
+import { useAuthStore } from '../../auth/store/auth.store';
 import type { BoardColumn } from '../../boards/types/board.types';
 import type { ProjectMember } from '../../projects/types/project.types';
 import type { CreateTaskInput, TaskLabel, TaskPriority } from '../types/task.types';
@@ -30,6 +32,7 @@ export function TaskFormModal({
   creating,
   onSubmit,
 }: TaskFormModalProps) {
+  const currentUserId = useAuthStore((s) => s.user?.id);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [boardColumnId, setBoardColumnId] = useState('');
@@ -110,13 +113,21 @@ export function TaskFormModal({
 
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="task-description">Description</label>
-          <textarea
+          <MentionTextarea
             id="task-description"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
+            members={members
+              .filter((m) => m.user)
+              .map((m) => ({
+                id: m.user!.id,
+                name: m.user!.name,
+                email: m.user!.email,
+              }))}
+            currentUserId={currentUserId}
             maxLength={2000}
             rows={3}
-            placeholder="Add context, acceptance criteria, or notes..."
+            placeholder="Add context, notes… Type @ to mention a teammate"
             style={{ resize: 'vertical' }}
           />
         </div>

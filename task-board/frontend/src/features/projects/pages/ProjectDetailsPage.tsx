@@ -67,8 +67,24 @@ export function ProjectDetailsPage() {
   const [preloadedMembers, setPreloadedMembers] = useState<ProjectMember[] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<ProjectSectionTab>('Board');
+  const [tab, setTab] = useState<ProjectSectionTab>(() => {
+    const rawTab = searchParams.get('tab')?.toLowerCase();
+    if (rawTab === 'chat') return 'Chat';
+    if (rawTab === 'files') return 'Files';
+    if (rawTab === 'members') return 'Members';
+    if (rawTab === 'settings') return 'Settings';
+    return 'Board';
+  });
   const [showNewBoardModal, setShowNewBoardModal] = useState(false);
+
+  useEffect(() => {
+    const rawTab = searchParams.get('tab')?.toLowerCase();
+    if (rawTab === 'chat') setTab('Chat');
+    else if (rawTab === 'files') setTab('Files');
+    else if (rawTab === 'members') setTab('Members');
+    else if (rawTab === 'settings') setTab('Settings');
+    else if (rawTab === 'board') setTab('Board');
+  }, [searchParams]);
 
   // Overflow board switcher for projects with many boards
   const [boardsMenuOpen, setBoardsMenuOpen] = useState(false);
@@ -521,7 +537,14 @@ export function ProjectDetailsPage() {
             preloadedMembers={preloadedMembers}
           />
         )}
-        {tab === 'Chat' && <ProjectChatSection projectId={projectId} />}
+        {tab === 'Chat' && (
+          <ProjectChatSection
+            projectId={projectId}
+            organizationId={effectiveOrgId}
+            isPersonal={isPersonalRoute}
+            preloadedMembers={preloadedMembers}
+          />
+        )}
         {tab === 'Files' && (
           <ProjectFilesSection
             projectId={projectId}

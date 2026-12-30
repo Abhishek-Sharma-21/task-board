@@ -2,6 +2,7 @@ export type NotificationCategory =
   | 'TASK_ASSIGNED'
   | 'TASK_STATUS_CHANGED'
   | 'MENTIONED'
+  | 'CHAT_MESSAGE'
   | 'TASK_COMMENTED'
   | 'DUE_DATE_APPROACHING'
   | 'PROJECT_INVITATION'
@@ -34,14 +35,14 @@ export const NOTIFICATION_CATEGORIES: NotificationCategoryMeta[] = [
   {
     key: 'MENTIONED',
     label: 'Someone mentions me',
-    description: 'When a teammate tags you using @name on a task.',
+    description: 'When a teammate tags you using @handle in a task or project chat.',
     defaultInApp: true,
     defaultEmail: true,
   },
   {
-    key: 'TASK_COMMENTED',
-    label: 'New comment on my task',
-    description: 'When a teammate comments on a task you created or follow.',
+    key: 'CHAT_MESSAGE',
+    label: 'Project chat message',
+    description: 'When someone sends a new message in a project chat you belong to.',
     defaultInApp: true,
     defaultEmail: false,
   },

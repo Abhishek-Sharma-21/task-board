@@ -8,10 +8,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import {
-  EmitNotificationInput,
   NotificationsService,
 } from '../notifications/notifications.service.js';
 import { AblyService } from '../notifications/ably.service.js';
+import {
+  buildProjectChatActionUrl,
+  extractMentionedUserIds,
+} from '../notifications/mentions.util.js';
 import { NotificationCategory } from '../notifications/notification.constants.js';
 import {
   ProjectFilesService,
@@ -20,6 +23,10 @@ import {
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import { ProjectMessage } from './entities/project-message.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import {
+  OrganizationMember,
+  OrganizationRole,
+} from '../organizations/entities/organization-member.entity.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 
 export interface FormattedProjectMessage {
@@ -55,6 +62,8 @@ export class ChatService {
     private readonly messageRepo: Repository<ProjectMessage>,
     @InjectRepository(ProjectMember)
     private readonly projectMemberRepo: Repository<ProjectMember>,
+    @InjectRepository(OrganizationMember)
+    private readonly organizationMemberRepo: Repository<OrganizationMember>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     private readonly projectAccessService: ProjectAccessService,
@@ -99,7 +108,10 @@ export class ChatService {
     body: string,
     fileIds?: string[],
   ) {
-    await this.projectAccessService.assertCanReadProject(projectId, userId);
+    const access = await this.projectAccessService.assertCanReadProject(
+      projectId,
+      userId,
+    );
 
     const trimmed = body?.trim() ?? '';
     const uniqueFileIds = Array.from(new Set((fileIds ?? []).filter(Boolean)));
@@ -132,36 +144,24 @@ export class ChatService {
 
     await this.ablyService.publishProjectMessage(projectId, formatted);
 
-    // Create chat message notifications for project members (excluding sender)
-    const memberships = await this.projectMemberRepo.find({
-      where: { projectId },
-      select: { userId: true },
+    await this.notifyProjectMessageRecipients({
+      access,
+      projectId,
+      senderId: userId,
+      senderName: formatted.sender?.name || 'A teammate',
+      body: trimmed,
+      previousBody: null,
+      notifyNonMentioned: true,
     });
-    const recipientIds = memberships
-      .map((m) => m.userId)
-      .filter((id) => id !== userId);
-
-    if (recipientIds.length > 0) {
-      const sender = await this.userRepo.findOne({ where: { id: userId } });
-      await this.notificationsService.emitToUsers({
-        actorId: userId,
-        recipientIds,
-        organizationId: null,
-        projectId,
-        boardId: null,
-        taskId: null,
-        type: NotificationCategory.CHAT_MESSAGE,
-        title: `New message in ${formatted.sender?.name ?? 'chat'}`,
-        message: trimmed.slice(0, 120) + (trimmed.length > 120 ? '…' : ''),
-        actionUrl: `/projects/${projectId}/chat`,
-        isUrgentSecurity: false,
-      });
-    }
 
     return formatted;
   }
 
   async editMessage(projectId: string, userId: string, messageId: string, body: string) {
+    const access = await this.projectAccessService.assertCanReadProject(
+      projectId,
+      userId,
+    );
     const message = await this.getOwnMessageOrThrow(projectId, userId, messageId);
 
     if (message.deletedAt) {
@@ -178,6 +178,7 @@ export class ChatService {
       throw new BadRequestException('Message cannot be empty');
     }
 
+    const previousBody = message.body;
     if (trimmed !== message.body) {
       message.body = trimmed;
       message.editedAt = new Date();
@@ -191,6 +192,18 @@ export class ChatService {
     const formatted = this.formatMessage(withSender ?? message);
 
     await this.ablyService.publishProjectMessage(projectId, formatted);
+
+    if (trimmed !== previousBody) {
+      await this.notifyProjectMessageRecipients({
+        access,
+        projectId,
+        senderId: userId,
+        senderName: formatted.sender?.name || 'A teammate',
+        body: trimmed,
+        previousBody,
+        notifyNonMentioned: false,
+      });
+    }
 
     return formatted;
   }
@@ -249,6 +262,141 @@ export class ChatService {
   async createRealtimeToken(projectId: string, userId: string) {
     await this.projectAccessService.assertCanReadProject(projectId, userId);
     return this.ablyService.createProjectChatTokenRequest(projectId, userId);
+  }
+
+  private async notifyProjectMessageRecipients(params: {
+    access: Awaited<ReturnType<ProjectAccessService['assertCanReadProject']>>;
+    projectId: string;
+    senderId: string;
+    senderName: string;
+    body: string;
+    previousBody: string | null;
+    notifyNonMentioned: boolean;
+  }) {
+    const {
+      access,
+      projectId,
+      senderId,
+      senderName,
+      body,
+      previousBody,
+      notifyNonMentioned,
+    } = params;
+
+    const memberships = await this.projectMemberRepo.find({
+      where: { projectId },
+      relations: { user: true },
+    });
+
+    const candidates = memberships
+      .filter((m) => m.userId !== senderId)
+      .map((m) => ({
+        userId: m.userId,
+        name: m.user?.name,
+        email: m.user?.email,
+      }));
+
+    // Include org Owners/Admins (they can always read project chat even if not explicitly in project_members)
+    if (!access.isPersonal && access.project?.organizationId) {
+      const orgMembers = await this.organizationMemberRepo.find({
+        where: { organizationId: access.project.organizationId },
+        relations: { user: true },
+      });
+      for (const om of orgMembers) {
+        if (
+          om.userId !== senderId &&
+          !candidates.some((c) => c.userId === om.userId) &&
+          (om.role === OrganizationRole.OWNER ||
+            om.role === OrganizationRole.ADMIN)
+        ) {
+          candidates.push({
+            userId: om.userId,
+            name: om.user?.name,
+            email: om.user?.email,
+          });
+        }
+      }
+    }
+
+    // Include personal workspace owner if not already listed as a project_member
+    const orgOwnerId = access.organization?.ownerId;
+    if (
+      access.isPersonal &&
+      orgOwnerId &&
+      orgOwnerId !== senderId &&
+      !candidates.some((c) => c.userId === orgOwnerId)
+    ) {
+      const owner = await this.userRepo.findOne({ where: { id: orgOwnerId } });
+      if (owner) {
+        candidates.push({
+          userId: owner.id,
+          name: owner.name,
+          email: owner.email,
+        });
+      }
+    }
+
+    if (candidates.length === 0) return;
+
+    const nextMentionedIds = extractMentionedUserIds(body, candidates);
+    const prevMentionedSet = new Set(
+      previousBody ? extractMentionedUserIds(previousBody, candidates) : [],
+    );
+    const newlyMentionedIds = nextMentionedIds.filter(
+      (id) => !prevMentionedSet.has(id),
+    );
+    const allMentionedSet = new Set(nextMentionedIds);
+
+    const projectName = access.project?.name || 'project';
+    const organizationId = access.isPersonal
+      ? null
+      : (access.project?.organizationId ?? null);
+    const actionUrl = buildProjectChatActionUrl(
+      access.project?.organizationId,
+      projectId,
+      access.isPersonal,
+    );
+    const preview = body
+      ? body.slice(0, 120) + (body.length > 120 ? '…' : '')
+      : 'Sent an attachment';
+
+    if (newlyMentionedIds.length > 0) {
+      await this.notificationsService.emitToUsers({
+        actorId: senderId,
+        recipientIds: newlyMentionedIds,
+        organizationId,
+        projectId,
+        boardId: null,
+        taskId: null,
+        type: NotificationCategory.MENTIONED,
+        title: `${senderName} mentioned you in ${projectName}`,
+        message: preview,
+        actionUrl,
+        isUrgentSecurity: false,
+      });
+    }
+
+    if (notifyNonMentioned) {
+      const regularRecipientIds = candidates
+        .map((c) => c.userId)
+        .filter((id) => !allMentionedSet.has(id));
+
+      if (regularRecipientIds.length > 0) {
+        await this.notificationsService.emitToUsers({
+          actorId: senderId,
+          recipientIds: regularRecipientIds,
+          organizationId,
+          projectId,
+          boardId: null,
+          taskId: null,
+          type: NotificationCategory.CHAT_MESSAGE,
+          title: `New message in ${projectName}`,
+          message: `${senderName}: ${preview}`,
+          actionUrl,
+          isUrgentSecurity: false,
+        });
+      }
+    }
   }
 
   private messageAgeMs(message: ProjectMessage): number {

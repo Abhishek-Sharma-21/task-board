@@ -25,6 +25,7 @@ import {
 import { AiMessageBubble } from '../components/AiMessageBubble';
 import { AiRecentChats } from '../components/AiRecentChats';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
+import iconAi from '../../../assets/images/icon-ai.webp';
 import '../ai-assistant.css';
 
 const MAX_MESSAGE_LENGTH = 1000;
@@ -331,7 +332,7 @@ export function AiAssistantPage() {
           <header className="ai-hero">
             <div className="ai-hero-main">
               <div className="ai-hero-orb" aria-hidden="true">
-                <Sparkles size={22} />
+                <img src={iconAi} alt="" className="ai-hero-orb-img" />
               </div>
               <div className="ai-hero-copy">
                 <span className="ai-eyebrow">TaskBoard Intelligence</span>
@@ -389,7 +390,7 @@ export function AiAssistantPage() {
                   {showWelcome && (
                     <div className="ai-welcome">
                       <div className="ai-welcome-orb" aria-hidden="true">
-                        <Sparkles size={26} />
+                        <img src={iconAi} alt="" className="ai-welcome-orb-img" />
                       </div>
                       <h2>How can I help with your tasks?</h2>
                       <p>

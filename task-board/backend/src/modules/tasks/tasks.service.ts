@@ -43,6 +43,10 @@ import { UpdateTaskLabelDto } from './dto/update-task-label.dto.js';
 import { AssignTaskLabelsDto } from './dto/assign-task-labels.dto.js';
 import { AddTaskDependencyDto } from './dto/add-task-dependency.dto.js';
 import { NotificationCategory } from '../notifications/notification.constants.js';
+import {
+  buildTaskActionUrl,
+  extractMentionedUserIds,
+} from '../notifications/mentions.util.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { BoardsService } from '../boards/boards.service.js';
 
@@ -2066,6 +2070,16 @@ export class TasksService {
       await this.assignLabelsToTask(projectId, savedTask.id, dto.labelIds);
     }
 
+    await this.emitTaskMentions({
+      project,
+      boardId,
+      taskId: savedTask.id,
+      taskTitle: savedTask.title,
+      actorId: userId,
+      nextText: [dto.title, dto.description].filter(Boolean).join(' '),
+      previousText: null,
+    });
+
     return this.getTaskById(projectId, boardId, savedTask.id, userId);
   }
 
@@ -2161,6 +2175,10 @@ export class TasksService {
       task.parentTaskId = dto.parentTaskId;
     }
 
+    const previousMentionText = [task.title, task.description]
+      .filter(Boolean)
+      .join(' ');
+
     if (dto.title !== undefined) task.title = dto.title;
     if (dto.description !== undefined) task.description = dto.description;
     if (dto.boardColumnId !== undefined && dto.boardColumnId !== task.boardColumnId) {
@@ -2202,40 +2220,134 @@ export class TasksService {
 
     const savedTask = await this.taskRepo.save(task);
 
-    const mentionText = [dto.title, dto.description].filter(Boolean).join(' ');
-    if (mentionText.includes('@') && this.notificationsService) {
+    if (dto.title !== undefined || dto.description !== undefined) {
+      const nextMentionText = [savedTask.title, savedTask.description]
+        .filter(Boolean)
+        .join(' ');
+      await this.emitTaskMentions({
+        project,
+        boardId,
+        taskId: savedTask.id,
+        taskTitle: savedTask.title,
+        actorId: userId,
+        nextText: nextMentionText,
+        previousText: previousMentionText,
+      });
+    }
+
+    return this.formatTask(savedTask);
+  }
+
+  private async emitTaskMentions(params: {
+    project: Project;
+    boardId: string;
+    taskId: string;
+    taskTitle: string;
+    actorId: string;
+    nextText: string;
+    previousText: string | null;
+  }) {
+    const {
+      project,
+      boardId,
+      taskId,
+      taskTitle,
+      actorId,
+      nextText,
+      previousText,
+    } = params;
+
+    if (!this.notificationsService || !nextText.includes('@')) {
+      return;
+    }
+
+    const organization =
+      project.organization ??
+      (this.orgRepo
+        ? await this.orgRepo.findOne({
+            where: { id: project.organizationId },
+          })
+        : null);
+    const isPersonal = organization?.workspaceType === WorkspaceType.PERSONAL;
+
+    const candidateMap = new Map<
+      string,
+      { userId: string; name?: string | null; email?: string | null }
+    >();
+
+    const projectMembers = await this.projectMemberRepo.find({
+      where: { projectId: project.id },
+      relations: { user: true },
+    });
+    for (const pm of projectMembers) {
+      candidateMap.set(pm.userId, {
+        userId: pm.userId,
+        name: pm.user?.name,
+        email: pm.user?.email,
+      });
+    }
+
+    if (!isPersonal) {
       const orgMembers = await this.organizationMemberRepo.find({
         where: { organizationId: project.organizationId },
         relations: { user: true },
       });
-      const lower = mentionText.toLowerCase();
-      const mentionedIds = orgMembers
-        .filter((m) => {
-          const emailHandle = m.user?.email?.split('@')[0]?.toLowerCase();
-          const nameToken = m.user?.name?.trim().toLowerCase();
-          return Boolean(
-            (emailHandle && lower.includes(`@${emailHandle}`)) ||
-              (nameToken && lower.includes(`@${nameToken}`)),
-          );
-        })
-        .map((m) => m.userId);
-      if (mentionedIds.length > 0) {
-        await this.notificationsService.emitToUsers({
-          actorId: userId,
-          recipientIds: mentionedIds,
-          organizationId: project.organizationId,
-          projectId,
-          boardId,
-          taskId: savedTask.id,
-          type: NotificationCategory.MENTIONED,
-          title: `Mentioned in "${savedTask.title}"`,
-          message: `You were mentioned on task "${savedTask.title}" in ${project.name}.`,
-          actionUrl: `/organizations/${project.organizationId}/projects/${projectId}/board?boardId=${boardId}`,
+      for (const om of orgMembers) {
+        if (!candidateMap.has(om.userId)) {
+          candidateMap.set(om.userId, {
+            userId: om.userId,
+            name: om.user?.name,
+            email: om.user?.email,
+          });
+        }
+      }
+    } else if (
+      organization?.ownerId &&
+      !candidateMap.has(organization.ownerId)
+    ) {
+      const owner = await this.userRepo.findOne({
+        where: { id: organization.ownerId },
+      });
+      if (owner) {
+        candidateMap.set(owner.id, {
+          userId: owner.id,
+          name: owner.name,
+          email: owner.email,
         });
       }
     }
 
-    return this.formatTask(savedTask);
+    candidateMap.delete(actorId);
+    const candidates = Array.from(candidateMap.values());
+    if (candidates.length === 0) return;
+
+    const nextMentionedIds = extractMentionedUserIds(nextText, candidates);
+    const prevMentionedSet = new Set(
+      previousText ? extractMentionedUserIds(previousText, candidates) : [],
+    );
+    const newlyMentionedIds = nextMentionedIds.filter(
+      (id) => !prevMentionedSet.has(id),
+    );
+    if (newlyMentionedIds.length === 0) return;
+
+    await this.notificationsService.emitToUsers({
+      actorId,
+      recipientIds: newlyMentionedIds,
+      organizationId: isPersonal ? null : project.organizationId,
+      projectId: project.id,
+      boardId,
+      taskId,
+      type: NotificationCategory.MENTIONED,
+      title: `Mentioned in "${taskTitle}"`,
+      message: `You were mentioned on task "${taskTitle}" in ${project.name}.`,
+      actionUrl: buildTaskActionUrl(
+        project.organizationId,
+        project.id,
+        boardId,
+        taskId,
+        isPersonal,
+      ),
+    });
   }
 
   async deleteTask(

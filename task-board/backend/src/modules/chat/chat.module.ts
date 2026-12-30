@@ -8,11 +8,17 @@ import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
 import { ProjectMessage } from './entities/project-message.entity.js';
 import { ProjectMember } from '../projects/entities/project-member.entity.js';
+import { OrganizationMember } from '../organizations/entities/organization-member.entity.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ProjectMessage, ProjectMember, UserEntity]),
+    TypeOrmModule.forFeature([
+      ProjectMessage,
+      ProjectMember,
+      OrganizationMember,
+      UserEntity,
+    ]),
     ProjectsModule,
     AuthModule,
     ProjectFilesModule,

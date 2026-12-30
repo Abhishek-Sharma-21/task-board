@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Download,
@@ -14,7 +14,11 @@ import {
 } from 'lucide-react';
 import { toast } from '../../../store/toast.store';
 import { ChatMessagesSkeleton } from '../../../components/ui/Skeleton';
+import { Modal } from '../../../components/ui/Modal';
+import { MentionTextarea, type MentionUser } from '../../../components/ui/MentionTextarea';
 import { useAuthStore } from '../../auth/store/auth.store';
+import { projectMembersApi } from '../api/project.api';
+import { organizationMemberApi } from '../../organizations/api/organization-member.api';
 import { useProjectChat } from '../hooks/useProjectChat';
 import {
   downloadProjectFile,
@@ -22,7 +26,7 @@ import {
   isPreviewableFile,
   openProjectFilePreview,
 } from '../utils/project-file.utils';
-import type { ProjectChatMessage, ProjectFileRecord } from '../types/project.types';
+import type { ProjectChatMessage, ProjectFileRecord, ProjectMember } from '../types/project.types';
 
 const MESSAGE_ACTION_WINDOW_MS = 2 * 60 * 1000;
 
@@ -49,9 +53,94 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function ProjectChatSection({ projectId }: { projectId: string }) {
+function renderMessageWithMentions(body: string, own: boolean) {
+  const parts = body.split(/((?:^|[\s([{"'])@[a-zA-Z0-9._-]+)/g);
+  return parts.map((part, idx) => {
+    const match = part.match(/^([\s([{"']?)(@[a-zA-Z0-9._-]+)$/);
+    if (match) {
+      return (
+        <span key={idx}>
+          {match[1]}
+          <span className={`tb-mention-chip${own ? ' is-on-dark' : ''}`}>
+            {match[2]}
+          </span>
+        </span>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+export function ProjectChatSection({
+  projectId,
+  organizationId,
+  isPersonal = false,
+  preloadedMembers,
+}: {
+  projectId: string;
+  organizationId?: string;
+  isPersonal?: boolean;
+  preloadedMembers?: ProjectMember[];
+}) {
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.accessToken);
+  const [fetchedMembers, setFetchedMembers] = useState<MentionUser[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const merged = new Map<string, MentionUser>();
+      for (const m of preloadedMembers ?? []) {
+        const id = m.user?.id || m.userId;
+        if (id && m.user) {
+          merged.set(id, {
+            id,
+            name: m.user.name,
+            email: m.user.email,
+          });
+        }
+      }
+
+      const [projectRes, orgRes] = await Promise.allSettled([
+        projectMembersApi.list(projectId, { page: 1, limit: 100 }, token),
+        !isPersonal && organizationId
+          ? organizationMemberApi.list(organizationId, { page: 1, limit: 100 }, token)
+          : Promise.resolve(null),
+      ]);
+
+      if (projectRes.status === 'fulfilled' && projectRes.value) {
+        for (const m of projectRes.value.data) {
+          const id = m.user?.id || m.userId;
+          if (id && m.user) {
+            merged.set(id, {
+              id,
+              name: m.user.name,
+              email: m.user.email,
+            });
+          }
+        }
+      }
+
+      if (orgRes.status === 'fulfilled' && orgRes.value) {
+        for (const m of orgRes.value.data) {
+          if (m.userId && !merged.has(m.userId)) {
+            merged.set(m.userId, {
+              id: m.userId,
+              name: m.name,
+              email: m.email,
+            });
+          }
+        }
+      }
+
+      if (!cancelled) {
+        setFetchedMembers(Array.from(merged.values()));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, organizationId, isPersonal, preloadedMembers, token]);
   const {
     messages,
     loading,
@@ -65,6 +154,29 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
     refreshMessages,
   } = useProjectChat(projectId);
 
+  const mentionMembers = useMemo<MentionUser[]>(() => {
+    const map = new Map<string, MentionUser>();
+    for (const m of fetchedMembers) {
+      if (m.id) map.set(m.id, m);
+    }
+    for (const m of preloadedMembers ?? []) {
+      const id = m.user?.id || m.userId;
+      if (id && m.user && !map.has(id)) {
+        map.set(id, { id, name: m.user.name, email: m.user.email });
+      }
+    }
+    for (const msg of messages) {
+      if (msg.sender?.id && !map.has(msg.sender.id)) {
+        map.set(msg.sender.id, {
+          id: msg.sender.id,
+          name: msg.sender.name,
+          email: msg.sender.email,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [fetchedMembers, preloadedMembers, messages]);
+
   const [draft, setDraft] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -77,6 +189,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
   const [editDraft, setEditDraft] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ProjectChatMessage | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -145,16 +258,18 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
     if (ok) cancelEdit();
   };
 
-  const handleDelete = async (message: ProjectChatMessage) => {
+  const handleDelete = (message: ProjectChatMessage) => {
     setOpenMenu(null);
-    const withinWindow = isWithinActionWindow(message);
-    const description = withinWindow
-      ? 'This message will be removed for everyone.'
-      : 'This message will be replaced with “This message was deleted”.';
-    if (!window.confirm(`Delete this message?\n${description}`)) return;
+    setPendingDelete(message);
+  };
+
+  const confirmDelete = async () => {
+    const message = pendingDelete;
+    if (!message || deletingId) return;
     setDeletingId(message.id);
     const ok = await deleteMessage(message.id);
     setDeletingId(null);
+    setPendingDelete(null);
     if (ok && editingId === message.id) cancelEdit();
   };
 
@@ -410,7 +525,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                     <>
                       {msg.body ? (
                         <div style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                          {msg.body}
+                          {renderMessageWithMentions(msg.body, own)}
                         </div>
                       ) : null}
                     </>
@@ -720,18 +835,17 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
           <Paperclip size={16} /> Attach
         </button>
 
-        <textarea
+        <MentionTextarea
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void handleSend();
-            }
-          }}
+          onChange={setDraft}
+          members={mentionMembers}
+          currentUserId={user?.id}
+          onSubmitKey={() => void handleSend()}
+          preferUp
           rows={2}
           disabled={sending}
-          placeholder="Write a message to your project team... (Enter to send, Shift+Enter for new line)"
+          aria-label="Message project team"
+          placeholder="Write a message… Type @ to mention a teammate (Enter to send)"
           style={{
             flex: 1,
             border: 0,
@@ -762,6 +876,97 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
           <Send size={15} /> {sending ? 'Sending…' : 'Send'}
         </button>
       </form>
+
+      <Modal
+        open={Boolean(pendingDelete)}
+        title="Delete message?"
+        onClose={() => {
+          if (!deletingId) setPendingDelete(null);
+        }}
+        maxWidth={420}
+      >
+        {pendingDelete && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 38,
+                  height: 38,
+                  flex: 'none',
+                  borderRadius: 12,
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#DC2626',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Trash2 size={17} />
+              </span>
+              <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, color: '#4A4E6C', lineHeight: 1.5 }}>
+                  {isWithinActionWindow(pendingDelete)
+                    ? 'This message will be permanently removed for everyone in this project chat.'
+                    : 'This message will be replaced with “This message was deleted”.'}
+                </div>
+                {pendingDelete.body && (
+                  <div
+                    style={{
+                      padding: '8px 11px',
+                      borderRadius: 10,
+                      background: '#F6F4FF',
+                      border: '1px solid #E6E2F5',
+                      fontSize: 13,
+                      color: '#181A2C',
+                      overflowWrap: 'anywhere',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {pendingDelete.body}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={Boolean(deletingId)}
+                onClick={() => setPendingDelete(null)}
+                style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingId)}
+                onClick={() => void confirmDelete()}
+                style={{
+                  minHeight: 38,
+                  padding: '0 16px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  borderRadius: 999,
+                  border: 0,
+                  background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
+                  color: '#FFFFFF',
+                  boxShadow: '0 6px 16px rgba(220, 38, 38, 0.28)',
+                  cursor: deletingId ? 'wait' : 'pointer',
+                  opacity: deletingId ? 0.7 : 1,
+                }}
+              >
+                {deletingId ? 'Deleting…' : 'Delete message'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

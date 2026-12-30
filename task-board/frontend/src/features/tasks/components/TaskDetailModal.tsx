@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, GitBranch, Link2, Plus, Tag, Trash2, Users, X } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { MentionTextarea } from '../../../components/ui/MentionTextarea';
 import { Select } from '../../../components/ui/Select';
+import { useAuthStore } from '../../auth/store/auth.store';
 import type { BoardColumn } from '../../boards/types/board.types';
 import type { ProjectMember } from '../../projects/types/project.types';
 import { useTaskStore } from '../store/tasks.store';
@@ -69,6 +71,7 @@ export function TaskDetailModal({
     creating,
   } = useTaskStore();
 
+  const currentUserId = useAuthStore((s) => s.user?.id);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [boardColumnId, setBoardColumnId] = useState('');
@@ -387,13 +390,21 @@ export function TaskDetailModal({
 
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="detail-desc">Description</label>
-            <textarea
+            <MentionTextarea
               id="detail-desc"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={setDescription}
+              members={members
+                .filter((m) => m.user)
+                .map((m) => ({
+                  id: m.user!.id,
+                  name: m.user!.name,
+                  email: m.user!.email,
+                }))}
+              currentUserId={currentUserId}
               rows={3}
               maxLength={2000}
-              placeholder="Add description..."
+              placeholder="Add description… Type @ to mention a teammate"
               style={{ resize: 'vertical' }}
             />
           </div>
