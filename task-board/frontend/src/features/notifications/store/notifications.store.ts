@@ -160,12 +160,21 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   clearAllNotifications: async () => {
     const prev = get().items;
     const prevUnread = get().unreadCount;
-    set({ items: [], unreadCount: 0 });
+    const prevPagination = get().pagination;
+    set((s) => ({
+      items: [],
+      unreadCount: 0,
+      pagination: { ...s.pagination, total: 0, page: 1, totalPages: 1 },
+    }));
     try {
-      await notificationsApi.markAllRead(token());
+      await notificationsApi.clearAll(token());
       toast.info('All notifications cleared');
     } catch (err) {
-      set({ items: prev, unreadCount: prevUnread });
+      set({
+        items: prev,
+        unreadCount: prevUnread,
+        pagination: prevPagination,
+      });
       toast.error('Failed to clear notifications', message(err, 'Request failed'));
     }
   },

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -58,6 +59,11 @@ export class NotificationsController {
   @Patch('notifications/read-all')
   markAllAsRead(@Req() req: AuthenticatedRequest) {
     return this.notificationsService.markAllAsRead(req.user.sub);
+  }
+
+  @Delete('notifications')
+  clearAll(@Req() req: AuthenticatedRequest) {
+    return this.notificationsService.clearAll(req.user.sub);
   }
 
   @Patch('notifications/:id/read')

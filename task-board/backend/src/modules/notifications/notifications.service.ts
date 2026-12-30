@@ -256,6 +256,15 @@ export class NotificationsService {
     return { message: 'All notifications marked as read', unreadCount: 0 };
   }
 
+  async clearAll(userId: string) {
+    const result = await this.notificationRepo.delete({ recipientId: userId });
+    return {
+      message: 'All notifications cleared',
+      deletedCount: result.affected ?? 0,
+      unreadCount: 0,
+    };
+  }
+
   // --- Personal Notification Preferences & DND (All Members) ---
 
   async getPersonalPreferences(userId: string, organizationId?: string) {

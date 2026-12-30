@@ -28,7 +28,6 @@ import { useOrganizationStore } from '../../organizations/store/organization.sto
 import '../ai-assistant.css';
 
 const MAX_MESSAGE_LENGTH = 1000;
-let hasHandledInitialAiRoute = false;
 
 const STATIC_PROMPTS = [
   { type: 'SHOW_MY_TASKS', icon: ListTodo },
@@ -85,6 +84,8 @@ export function AiAssistantPage() {
   );
 
   const threadId = useAiStore((s) => s.threadId);
+  const draft = useAiStore((s) => s.draft);
+  const setDraft = useAiStore((s) => s.setDraft);
   const messages = useAiStore((s) => s.messages ?? []);
   const pendingMessage = useAiStore((s) => s.pendingMessage);
   const awaitingClarification = useAiStore((s) => s.awaitingClarification);
@@ -122,7 +123,6 @@ export function AiAssistantPage() {
   const startNewConversation = useAiStore((s) => s.startNewConversation);
   const clearError = useAiStore((s) => s.clearError);
 
-  const [composer, setComposer] = useState('');
   const [recentOpen, setRecentOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -132,12 +132,47 @@ export function AiAssistantPage() {
   }, [loadConversations]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    document.body.classList.add('ai-assistant-active');
+
+    const syncViewport = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      root.style.setProperty(
+        '--ai-viewport-height',
+        `${Math.round(height)}px`,
+      );
+      document.body.classList.toggle(
+        'ai-keyboard-open',
+        window.innerHeight - height > 140,
+      );
+    };
+
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport);
+    viewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+
+    return () => {
+      document.body.classList.remove('ai-assistant-active', 'ai-keyboard-open');
+      root.style.removeProperty('--ai-viewport-height');
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
+
+  useEffect(() => {
     if (activeRouteThreadId) {
-      hasHandledInitialAiRoute = true;
       const state = useAiStore.getState();
       if (
         state.threadId === activeRouteThreadId &&
-        (state.messages.length > 0 || state.loadingHistory)
+        (state.messages.length > 0 ||
+          state.loadingHistory ||
+          state.sending ||
+          state.isPaused)
       ) {
         return;
       }
@@ -147,18 +182,25 @@ export function AiAssistantPage() {
     }
 
     const state = useAiStore.getState();
-    if (!hasHandledInitialAiRoute) {
-      hasHandledInitialAiRoute = true;
-      if (state.threadId) {
-        navigate(`/ai/${state.threadId}`, { replace: true });
-      }
-      return;
-    }
-
     if (state.threadId) {
-      state.startNewConversation();
+      navigate(`/ai/${state.threadId}`, { replace: true });
     }
   }, [activeRouteThreadId, navigate, openConversation]);
+
+  useEffect(() => {
+    if (!activeRouteThreadId) return;
+    const state = useAiStore.getState();
+    if (state.threadId === activeRouteThreadId) return;
+    if (state.loadingHistory || state.switchingThreadId || state.error) return;
+    navigate('/ai', { replace: true });
+  }, [
+    activeRouteThreadId,
+    threadId,
+    loadingHistory,
+    switchingThreadId,
+    error,
+    navigate,
+  ]);
 
   useEffect(() => {
     const end = messagesEndRef.current;
@@ -172,7 +214,7 @@ export function AiAssistantPage() {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight || 24, 160)}px`;
-  }, [composer]);
+  }, [draft]);
 
   const canSend =
     !sending &&
@@ -215,7 +257,7 @@ export function AiAssistantPage() {
       organizationId: selectedOrganizationId ?? personalWorkspaceId ?? undefined,
     });
     if (ok) {
-      setComposer('');
+      setDraft('');
       const nextThreadId = useAiStore.getState().threadId;
       if (nextThreadId && nextThreadId !== activeRouteThreadId) {
         navigate(`/ai/${nextThreadId}`, {
@@ -228,13 +270,13 @@ export function AiAssistantPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    void submitText(composer);
+    void submitText(draft);
   }
 
   async function handleStopMessage() {
     const restored = await stopMessage();
     if (restored) {
-      setComposer(restored);
+      setDraft(restored);
     }
     textareaRef.current?.focus();
   }
@@ -242,14 +284,13 @@ export function AiAssistantPage() {
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      void submitText(composer);
+      void submitText(draft);
     }
   }
 
   function handleNewChat() {
     if (deletingConversationId) return;
     startNewConversation();
-    setComposer('');
     setRecentOpen(false);
     if (routeThreadId) {
       navigate('/ai');
@@ -271,7 +312,6 @@ export function AiAssistantPage() {
     const deleted = await deleteConversation(nextThreadId);
 
     if (deleted && wasActive) {
-      setComposer('');
       navigate('/ai', { replace: true });
     }
   }
@@ -358,6 +398,23 @@ export function AiAssistantPage() {
                         show you what needs attention.
                       </p>
                       <div className="ai-suggestions">
+                        {QUICK_ACTIONS.map(({ label, icon: Icon }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            className="ai-suggestion"
+                            onClick={() => void submitQuickAction(label)}
+                            disabled={!canUseStaticPrompt}
+                          >
+                            <span
+                              className="ai-suggestion-icon"
+                              aria-hidden="true"
+                            >
+                              <Icon size={15} />
+                            </span>
+                            {label}
+                          </button>
+                        ))}
                         {STATIC_PROMPTS.map(({ type, icon: Icon }) => (
                           <button
                             key={type}
@@ -533,9 +590,9 @@ export function AiAssistantPage() {
                       <textarea
                         ref={textareaRef}
                         className="ai-composer-input"
-                        value={composer}
+                        value={draft}
                         onChange={(e) =>
-                          setComposer(
+                          setDraft(
                             e.target.value.slice(0, MAX_MESSAGE_LENGTH),
                           )
                         }
@@ -578,12 +635,12 @@ export function AiAssistantPage() {
                       </span>
                       <span
                         className={
-                          composer.length >= MAX_MESSAGE_LENGTH
+                          draft.length >= MAX_MESSAGE_LENGTH
                             ? 'ai-char-limit'
                             : ''
                         }
                       >
-                        {composer.length}/{MAX_MESSAGE_LENGTH}
+                        {draft.length}/{MAX_MESSAGE_LENGTH}
                       </span>
                     </div>
                   </form>

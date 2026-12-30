@@ -1104,11 +1104,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   clearAllNotifications: async () => {
+    const prev = get().notifications;
+    const prevUnread = get().unreadCount;
     set({ notifications: [], unreadCount: 0 });
     try {
-      await notificationsApi.markAllRead();
+      await notificationsApi.clearAll();
     } catch {
-      // ignore
+      set({ notifications: prev, unreadCount: prevUnread });
     }
   },
 

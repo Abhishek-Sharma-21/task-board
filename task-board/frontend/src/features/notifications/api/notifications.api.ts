@@ -50,6 +50,11 @@ export const notificationsApi = {
       headers: authHeaders(token),
     }),
 
+  clearAll: (token?: string | null) =>
+    apiClient.delete<{ deletedCount: number; unreadCount: number }>('/notifications', {
+      headers: authHeaders(token),
+    }),
+
   getPersonalPreferences: (organizationId?: string | null, token?: string | null) => {
     const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
     return apiClient.get<PersonalNotificationPreferencesResponse>(

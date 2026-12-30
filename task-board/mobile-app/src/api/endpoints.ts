@@ -354,6 +354,12 @@ export const notificationsApi = {
     return apiClient.patch<{ updated: number }>('/notifications/read-all');
   },
 
+  clearAll() {
+    return apiClient.delete<{ deletedCount: number; unreadCount: number }>(
+      '/notifications',
+    );
+  },
+
   getPreferences(organizationId?: string) {
     const qs = organizationId ? `?organizationId=${organizationId}` : '';
     return apiClient.get<PersonalNotificationPreferences>(`/notifications/preferences${qs}`);

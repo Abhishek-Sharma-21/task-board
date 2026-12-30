@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
 import { ApiError } from '../../../lib/api-client';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { tasksApi } from '../../tasks/api/tasks.api';
@@ -28,6 +27,7 @@ const MAX_STATIC_ITEMS = 100;
 
 interface AiState {
   threadId: string | null;
+  draft: string;
   messages: AiMessage[];
   pendingMessage: string | null;
   pendingPromptType: AiStaticPromptType | null;
@@ -65,12 +65,14 @@ interface AiState {
   deleteConversation: (threadId: string) => Promise<boolean>;
   openConversation: (threadId: string) => Promise<void>;
   startNewConversation: () => void;
+  setDraft: (draft: string) => void;
   clearError: () => void;
   reset: () => void;
 }
 
 const activeInitialState = {
   threadId: null as string | null,
+  draft: '',
   messages: [] as AiMessage[],
   pendingMessage: null as string | null,
   pendingPromptType: null as AiStaticPromptType | null,
@@ -486,12 +488,12 @@ function buildAssistantMessage(response: AiQueryResponse, createdAt: string): Ai
   };
 }
 
-export const useAiStore = create<AiState>()(
-  persist(
-    (set, get) => ({
-      ...initialState,
+export const useAiStore = create<AiState>()((set, get) => ({
+  ...initialState,
 
-      clearError: () => set({ error: null }),
+  clearError: () => set({ error: null }),
+
+  setDraft: (draft) => set({ draft }),
 
       sendMessage: async (rawMessage, context) => {
         const message = rawMessage.trim().slice(0, MAX_MESSAGE_LENGTH);
@@ -596,7 +598,7 @@ export const useAiStore = create<AiState>()(
             cancelHistoryRequest();
             set((current) => ({
               ...activeInitialState,
-              error: 'Conversation not found. Start a new chat to continue.',
+              draft: state.draft,
               conversations: (current.conversations ?? []).filter(
                 (conversation) => conversation.threadId !== state.threadId,
               ),
@@ -849,7 +851,6 @@ export const useAiStore = create<AiState>()(
             historyRequestId += 1;
             set((current) => ({
               ...activeInitialState,
-              error: 'Conversation not found. Start a new chat to continue.',
               conversations: (current.conversations ?? []).filter(
                 (conversation) => conversation.threadId !== threadId,
               ),
@@ -1200,7 +1201,6 @@ export const useAiStore = create<AiState>()(
             if ((get().messages?.length ?? 0) === 0) {
               set((current) => ({
                 ...activeInitialState,
-                error: 'Conversation not found. Start a new chat to continue.',
                 conversations: (current.conversations ?? []).filter(
                   (conversation) => conversation.threadId !== threadId,
                 ),
@@ -1238,21 +1238,13 @@ export const useAiStore = create<AiState>()(
           ...conversationsInitialState,
         });
       },
-    }),
-    {
-      name: 'ai-assistant-storage',
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ threadId: state.threadId }),
-      merge: (persistedState, currentState) => {
-        const persisted = persistedState as Partial<AiState> | undefined;
-        return {
-          ...currentState,
-          threadId: persisted?.threadId ?? currentState.threadId,
-          conversations: currentState.conversations ?? [],
-          messages: currentState.messages ?? [],
-          conversationPage: currentState.conversationPage ?? 1,
-        };
-      },
-    },
-  ),
-);
+}));
+
+let previousAiUserId = useAuthStore.getState().user?.id ?? null;
+useAuthStore.subscribe((state) => {
+  const nextUserId = state.user?.id ?? null;
+  if (nextUserId !== previousAiUserId) {
+    previousAiUserId = nextUserId;
+    useAiStore.getState().reset();
+  }
+});
