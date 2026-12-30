@@ -28,11 +28,11 @@ function getEventColor(task: MyTaskItem): string {
     case 'High':
       return '#EA580C';
     case 'Medium':
-      return '#4F46E5';
+      return '#5E4AE8';
     case 'Low':
       return '#0D9488';
     default:
-      return '#4F46E5';
+      return '#5E4AE8';
   }
 }
 
@@ -212,7 +212,7 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
             {scope === 'personal' ? 'Personal Workspace' : activeMembership?.organization.name ?? 'Organization'}
           </div>
           <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CalendarIcon size={24} color="#4F46E5" />
+            <CalendarIcon size={24} color="#5E4AE8" />
             {scope === 'personal' ? 'Personal Calendar' : 'Team Calendar'}
           </h1>
           <div className="muted" style={{ marginTop: 4 }}>
@@ -236,7 +236,7 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
           padding: 16,
           background: '#FFFFFF',
           borderRadius: 16,
-          border: '1px solid #E7E5DF',
+          border: '1px solid #E6E2F5',
         }}
       >
         <Calendar
@@ -258,7 +258,7 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
         <section
           style={{
             background: '#fff',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 14,
             padding: 18,
             display: 'grid',
@@ -282,8 +282,8 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
                     textAlign: 'left',
                     padding: '10px 12px',
                     borderRadius: 10,
-                    border: '1px solid #E7E5DF',
-                    background: '#FAF9F7',
+                    border: '1px solid #E6E2F5',
+                    background: '#F8F7FF',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -291,8 +291,8 @@ export function WorkspaceCalendarPage({ scope }: WorkspaceCalendarPageProps) {
                   }}
                 >
                   <div style={{ display: 'grid', gap: 2 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>{t.title}</div>
-                    <div style={{ fontSize: 12, color: '#6A6E85' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>{t.title}</div>
+                    <div style={{ fontSize: 12, color: '#6C7090' }}>
                       {t.projectName} · {t.boardName}
                     </div>
                   </div>

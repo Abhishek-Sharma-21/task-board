@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Building2, Settings, User, Users } from 'lucide-react';
 import { SettingsPageSkeleton } from '../../../components/ui/Skeleton';
+import { Select } from '../../../components/ui/Select';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 
@@ -92,16 +93,18 @@ export function CentralSettingsPage() {
 
   return (
     <div className="central-settings-page" style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
-      <div>
-        <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-          Management
-        </div>
-        <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Settings size={24} color="#4F46E5" />
-          Settings
-        </h1>
-        <div className="muted" style={{ marginTop: 4 }}>
-          Central hub to manage your Personal workspace and Organization settings.
+      <div className="tb-dash-hero">
+        <div>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '4px 11px', marginBottom: 10 }}>
+            Management
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, letterSpacing: '-0.03em', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Settings size={24} color="#5E4AE8" />
+            Settings
+          </h1>
+          <div className="muted" style={{ marginTop: 6, fontSize: 14 }}>
+            Central hub to manage your Personal workspace and Organization settings.
+          </div>
         </div>
       </div>
 
@@ -132,41 +135,44 @@ export function CentralSettingsPage() {
         {/* Grid 1: Personal Settings */}
         <section aria-label="Personal settings" className="panel" style={{ display: 'grid', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17, color: '#1B1D2A' }}>
-              <User size={18} color="#4F46E5" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: 17, color: '#181A2C' }}>
+              <span className="tb-icon-chip" aria-hidden="true">
+                <User size={16} />
+              </span>
               Personal Settings
             </div>
             <span className="pill">Private</span>
           </div>
 
           {user && (
-            <div style={{ padding: 12, borderRadius: 12, background: '#F6F5F2', display: 'grid', gap: 4, fontSize: 13 }}>
-              <div style={{ fontWeight: 700, color: '#1B1D2A' }}>{user.name}</div>
-              <div style={{ color: '#6A6E85' }}>{user.email}</div>
+            <div style={{ padding: 13, borderRadius: 14, background: 'linear-gradient(135deg, #F8F7FF 0%, #F1EEFF 100%)', border: '1px solid rgba(110,92,238,0.12)', display: 'grid', gap: 3, fontSize: 13 }}>
+              <div style={{ fontWeight: 700, color: '#181A2C' }}>{user.name}</div>
+              <div style={{ color: '#6C7090' }}>{user.email}</div>
             </div>
           )}
 
           {personalWorkspace ? (
             <form onSubmit={handleSavePersonal} style={{ display: 'grid', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Personal workspace name</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Personal workspace name</span>
                 <input
                   value={personalName}
                   onChange={(e) => setPersonalName(e.target.value)}
                   required
                   minLength={2}
                   maxLength={100}
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                  className="tb-control"
                 />
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Description</span>
                 <textarea
                   value={personalDesc}
                   onChange={(e) => setPersonalDesc(e.target.value)}
                   maxLength={500}
                   rows={3}
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+                  className="tb-control"
+                  style={{ resize: 'vertical' }}
                 />
               </label>
               {personalSaved && <div style={{ color: '#166534', fontSize: 13 }}>Personal settings saved.</div>}
@@ -174,7 +180,7 @@ export function CentralSettingsPage() {
                 <Link
                   to="/settings/notifications"
                   className="chip"
-                  style={{ textDecoration: 'none', fontWeight: 600, color: '#3B36C4' }}
+                  style={{ textDecoration: 'none', fontWeight: 600, color: '#4D38D6' }}
                 >
                   <Bell size={14} />
                   Notifications &amp; DND
@@ -197,23 +203,25 @@ export function CentralSettingsPage() {
         {/* Grid 2: Organization Settings */}
         <section aria-label="Organization settings" className="panel" style={{ display: 'grid', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17, color: '#1B1D2A' }}>
-              <Building2 size={18} color="#4F46E5" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: 17, color: '#181A2C' }}>
+              <span className="tb-icon-chip" aria-hidden="true">
+                <Building2 size={16} />
+              </span>
               Organization Settings
             </div>
             {memberships.length > 0 && (
-              <select
+              <Select
                 aria-label="Select organization settings"
                 value={activeMembership?.organization.id ?? ''}
-                onChange={(e) => setSelectedOrganizationId(e.target.value)}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '6px 10px', fontSize: 13, background: '#FAF9F7' }}
-              >
-                {memberships.map((m) => (
-                  <option key={m.organization.id} value={m.organization.id}>
-                    {m.organization.name} ({m.role})
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedOrganizationId(val)}
+                variant="soft"
+                size="sm"
+                menuMinWidth={200}
+                options={memberships.map((m) => ({
+                  value: m.organization.id,
+                  label: `${m.organization.name} (${m.role})`,
+                }))}
+              />
             )}
           </div>
 
@@ -230,32 +238,33 @@ export function CentralSettingsPage() {
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: '#F6F5F2', fontSize: 13 }}>
-                <span style={{ fontWeight: 600, color: '#1B1D2A' }}>Your role in {activeMembership.organization.name}</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: '#F6F5FC', fontSize: 13 }}>
+                <span style={{ fontWeight: 600, color: '#181A2C' }}>Your role in {activeMembership.organization.name}</span>
                 <span className="pill">{activeMembership.role}</span>
               </div>
 
               {isOrgOwner ? (
                 <form onSubmit={handleSaveOrg} style={{ display: 'grid', gap: 12 }}>
                   <label style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Organization name</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Organization name</span>
                     <input
                       value={orgName}
                       onChange={(e) => setOrgName(e.target.value)}
                       required
                       minLength={2}
                       maxLength={100}
-                      style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                      className="tb-control"
                     />
                   </label>
                   <label style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Description</span>
                     <textarea
                       value={orgDesc}
                       onChange={(e) => setOrgDesc(e.target.value)}
                       maxLength={500}
                       rows={3}
-                      style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+                      className="tb-control"
+                      style={{ resize: 'vertical' }}
                     />
                   </label>
                   {orgSaved && <div style={{ color: '#166534', fontSize: 13 }}>Organization settings saved.</div>}
@@ -271,12 +280,12 @@ export function CentralSettingsPage() {
                   </div>
                 </form>
               ) : (
-                <div style={{ fontSize: 13, color: '#6A6E85' }}>
+                <div style={{ fontSize: 13, color: '#6C7090' }}>
                   Only the organization Owner can edit organization name or description.
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid #E7E5DF' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid #E6E2F5' }}>
                 <Link
                   to={`/organizations/${activeMembership.organization.id}?section=members`}
                   className="chip"

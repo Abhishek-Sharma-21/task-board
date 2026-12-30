@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { Pagination } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { KanbanColumnsSkeleton, TasksListSkeleton, TasksPageSkeleton } from '../../../components/ui/Skeleton';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { useBoardStore } from '../../boards/store/boards.store';
@@ -309,7 +310,7 @@ export function TasksPage({
     return (
       <div className="empty" style={{ maxWidth: 1200, textAlign: 'center', padding: '64px 24px', display: 'grid', gap: 12, justifyItems: 'center' }}>
         <div style={{ fontSize: 40 }}>📋</div>
-        <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>No boards yet</h2>
+        <h2 style={{ margin: 0, fontSize: 20, color: '#181A2C' }}>No boards yet</h2>
         <p className="muted" style={{ margin: 0, maxWidth: 420 }}>
           Create a board first to start creating and organizing tasks.
         </p>
@@ -334,10 +335,10 @@ export function TasksPage({
     height: 36,
     padding: '0 10px',
     borderRadius: 8,
-    border: '1px solid #DDDBD3',
+    border: '1px solid #DCD7EE',
     background: '#fff',
     fontSize: 13,
-    color: '#1B1D2A',
+    color: '#181A2C',
   } as const;
 
   return (
@@ -373,7 +374,7 @@ export function TasksPage({
       <div
         style={{
           background: '#fff',
-          border: '1px solid #E7E5E0',
+          border: '1px solid #E6E2F5',
           borderRadius: 16,
           padding: isEmbedded ? 18 : 24,
           display: 'grid',
@@ -382,10 +383,10 @@ export function TasksPage({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#6C7090', marginBottom: 4 }}>
               {board.name} / {myTasksOnly ? 'My Tasks' : 'Tasks'}
             </div>
-            <h1 style={{ margin: 0, fontSize: isEmbedded ? 22 : 28, lineHeight: 1.2, color: '#1B1D2A' }}>
+            <h1 style={{ margin: 0, fontSize: isEmbedded ? 22 : 28, lineHeight: 1.2, color: '#181A2C' }}>
               {myTasksOnly ? 'My Tasks' : `${board.name} — Tasks`}
             </h1>
             {myTasksOnly && (
@@ -397,27 +398,17 @@ export function TasksPage({
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {boards.length > 1 && (
-              <select
+              <Select
                 aria-label="Select board"
                 value={board.id}
-                onChange={(e) => setSelectedBoardId(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  padding: '0 12px',
-                  borderRadius: 10,
-                  border: '1px solid #DDDBD3',
-                  background: '#fff',
-                  fontSize: 13,
-                  color: '#1B1D2A',
-                }}
-              >
-                {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {b.isDefault ? ' (default)' : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedBoardId}
+                variant="soft"
+                menuMinWidth={190}
+                options={boards.map((b) => ({
+                  value: b.id,
+                  label: `${b.name}${b.isDefault ? ' (default)' : ''}`,
+                }))}
+              />
             )}
 
             {isEmbedded && (
@@ -443,8 +434,8 @@ export function TasksPage({
                 display: 'inline-flex',
                 padding: 3,
                 borderRadius: 10,
-                background: '#EFEDE8',
-                border: '1px solid #E7E5DF',
+                background: '#ECE8FA',
+                border: '1px solid #E6E2F5',
               }}
             >
               <button
@@ -460,8 +451,8 @@ export function TasksPage({
                   fontSize: 13,
                   fontWeight: 600,
                   background: viewMode === 'list' ? '#fff' : 'transparent',
-                  color: viewMode === 'list' ? '#1B1D2A' : '#6A6E85',
-                  boxShadow: viewMode === 'list' ? '0 1px 2px rgba(27,29,42,.08)' : 'none',
+                  color: viewMode === 'list' ? '#181A2C' : '#6C7090',
+                  boxShadow: viewMode === 'list' ? '0 1px 2px rgba(24, 26, 44,.08)' : 'none',
                 }}
               >
                 <List size={14} /> List
@@ -479,8 +470,8 @@ export function TasksPage({
                   fontSize: 13,
                   fontWeight: 600,
                   background: viewMode === 'columns' ? '#fff' : 'transparent',
-                  color: viewMode === 'columns' ? '#1B1D2A' : '#6A6E85',
-                  boxShadow: viewMode === 'columns' ? '0 1px 2px rgba(27,29,42,.08)' : 'none',
+                  color: viewMode === 'columns' ? '#181A2C' : '#6C7090',
+                  boxShadow: viewMode === 'columns' ? '0 1px 2px rgba(24, 26, 44,.08)' : 'none',
                 }}
               >
                 <Columns3 size={14} /> Columns
@@ -510,9 +501,9 @@ export function TasksPage({
 
         {/* Summary metrics */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-          <div style={{ background: '#FAF9F6', border: '1px solid #E7E5DF', borderRadius: 12, padding: '12px 16px' }}>
+          <div style={{ background: '#FAF9F6', border: '1px solid #E6E2F5', borderRadius: 12, padding: '12px 16px' }}>
             <div className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Total tasks</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#1B1D2A', marginTop: 4 }}>{stats.total}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#181A2C', marginTop: 4 }}>{stats.total}</div>
           </div>
           <div style={{ background: '#ECFDF5', border: '1px solid #D1FAE5', borderRadius: 12, padding: '12px 16px' }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: '#047857' }}>Completed</div>
@@ -525,15 +516,15 @@ export function TasksPage({
           <div
             style={{
               background: stats.overdue > 0 ? '#FEF2F2' : '#FAF9F6',
-              border: `1px solid ${stats.overdue > 0 ? '#FECACA' : '#E7E5DF'}`,
+              border: `1px solid ${stats.overdue > 0 ? '#FECACA' : '#E6E2F5'}`,
               borderRadius: 12,
               padding: '12px 16px',
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 600, color: stats.overdue > 0 ? '#B91C1C' : '#6A6E85' }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: stats.overdue > 0 ? '#B91C1C' : '#6C7090' }}>
               Overdue
             </div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: stats.overdue > 0 ? '#DC2626' : '#1B1D2A', marginTop: 4 }}>
+            <div style={{ fontSize: 22, fontWeight: 700, color: stats.overdue > 0 ? '#DC2626' : '#181A2C', marginTop: 4 }}>
               {stats.overdue}
             </div>
           </div>
@@ -574,7 +565,7 @@ export function TasksPage({
       <div
         style={{
           background: '#fff',
-          border: '1px solid #E7E5E0',
+          border: '1px solid #E6E2F5',
           borderRadius: 16,
           padding: isEmbedded ? 18 : 24,
           display: 'grid',
@@ -590,14 +581,14 @@ export function TasksPage({
             alignItems: 'center',
             padding: '10px 12px',
             background: '#FAF9F6',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
           }}
         >
           <div style={{ position: 'relative', minWidth: 200, flex: '1 1 220px', maxWidth: 280 }}>
             <Search
               size={15}
-              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6A6E85' }}
+              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6C7090' }}
             />
             <input
               value={searchQuery}
@@ -611,63 +602,59 @@ export function TasksPage({
             />
           </div>
 
-          <select
+          <Select
             aria-label="Filter by column"
             value={columnFilter}
-            onChange={(e) => setColumnFilter(e.target.value)}
-            style={controlStyle}
-          >
-            <option value="ALL">All columns</option>
-            {columns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={setColumnFilter}
+            size="sm"
+            style={{ minWidth: 130 }}
+            options={[
+              { value: 'ALL', label: 'All columns' },
+              ...columns.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
 
-          <select
+          <Select
             aria-label="Filter by priority"
             value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'ALL')}
-            style={controlStyle}
-          >
-            <option value="ALL">All priorities</option>
-            <option value="Urgent">Urgent</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
+            onChange={(val) => setPriorityFilter(val as TaskPriority | 'ALL')}
+            size="sm"
+            style={{ minWidth: 130 }}
+            options={[
+              { value: 'ALL', label: 'All priorities' },
+              { value: 'Urgent', label: 'Urgent' },
+              { value: 'High', label: 'High' },
+              { value: 'Medium', label: 'Medium' },
+              { value: 'Low', label: 'Low' },
+            ]}
+          />
 
           {labels.length > 0 && (
-            <select
+            <Select
               aria-label="Filter by label"
               value={labelFilter}
-              onChange={(e) => setLabelFilter(e.target.value)}
-              style={controlStyle}
-            >
-              <option value="ALL">All labels</option>
-              {labels.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+              onChange={setLabelFilter}
+              size="sm"
+              style={{ minWidth: 124 }}
+              options={[
+                { value: 'ALL', label: 'All labels' },
+                ...labels.map((l) => ({ value: l.id, label: l.name })),
+              ]}
+            />
           )}
 
           {!myTasksOnly && members.length > 0 && (
-            <select
+            <Select
               aria-label="Filter by assignee"
               value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value)}
-              style={controlStyle}
-            >
-              <option value="ALL">All assignees</option>
-              {members.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.user.name}
-                </option>
-              ))}
-            </select>
+              onChange={setAssigneeFilter}
+              size="sm"
+              style={{ minWidth: 136 }}
+              options={[
+                { value: 'ALL', label: 'All assignees' },
+                ...members.map((m) => ({ value: m.userId, label: m.user.name })),
+              ]}
+            />
           )}
 
           <button
@@ -679,20 +666,19 @@ export function TasksPage({
             <AlertCircle size={13} /> Overdue
           </button>
 
-          <select
+          <Select
             aria-label="Sort tasks"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as TaskSortBy)}
-            style={{
-              ...controlStyle,
-              marginLeft: 'auto',
-            }}
-          >
-            <option value="position">Sort: Board order</option>
-            <option value="priority">Sort: Highest priority</option>
-            <option value="dueDate">Sort: Due date</option>
-            <option value="createdAt">Sort: Newest first</option>
-          </select>
+            onChange={(val) => setSortBy(val as TaskSortBy)}
+            size="sm"
+            style={{ marginLeft: 'auto', minWidth: 168 }}
+            options={[
+              { value: 'position', label: 'Sort: Board order' },
+              { value: 'priority', label: 'Sort: Highest priority' },
+              { value: 'dueDate', label: 'Sort: Due date' },
+              { value: 'createdAt', label: 'Sort: Newest first' },
+            ]}
+          />
 
           {hasActiveFilters && (
             <button
@@ -715,7 +701,7 @@ export function TasksPage({
           )
         ) : filteredAndSortedTasks.length === 0 ? (
           <div className="empty" style={{ textAlign: 'center', padding: '48px 24px', display: 'grid', gap: 10, justifyItems: 'center' }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: '#1B1D2A' }}>
+            <div style={{ fontSize: 16, fontWeight: 600, color: '#181A2C' }}>
               {hasActiveFilters ? 'No tasks match your filters' : 'No tasks here yet'}
             </div>
             <div className="muted">
@@ -758,13 +744,13 @@ export function TasksPage({
                     cursor: 'pointer',
                     flexWrap: 'wrap',
                     padding: '14px 16px',
-                    borderColor: overdue ? '#FECACA' : '#E7E5DF',
+                    borderColor: overdue ? '#FECACA' : '#E6E2F5',
                     transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                   }}
                 >
                   <div style={{ flex: '1 1 320px', minWidth: 0, display: 'grid', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 600, fontSize: 14, color: '#1B1D2A' }}>
+                      <span style={{ fontWeight: 600, fontSize: 14, color: '#181A2C' }}>
                         {task.title}
                       </span>
                       <span
@@ -814,11 +800,11 @@ export function TasksPage({
                           gap: 4,
                           fontSize: 12,
                           fontWeight: overdue ? 600 : 500,
-                          color: overdue ? '#DC2626' : '#6A6E85',
+                          color: overdue ? '#DC2626' : '#6C7090',
                           background: overdue ? '#FEF2F2' : '#FAF9F6',
                           padding: '4px 8px',
                           borderRadius: 6,
-                          border: `1px solid ${overdue ? '#FECACA' : '#E7E5DF'}`,
+                          border: `1px solid ${overdue ? '#FECACA' : '#E6E2F5'}`,
                         }}
                       >
                         <Calendar size={12} />
@@ -879,32 +865,20 @@ export function TasksPage({
                       <UserPlus size={12} /> Assign
                     </button>
 
-                    <select
+                    <Select
                       aria-label={`Move ${task.title} to column`}
                       value={task.boardColumnId}
                       disabled={moving}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         void moveTask(projectId, board.id, task.id, {
-                          boardColumnId: e.target.value,
+                          boardColumnId: val,
                         })
                       }
-                      style={{
-                        height: 32,
-                        padding: '0 10px',
-                        borderRadius: 8,
-                        border: '1px solid #DDDBD3',
-                        background: '#F6F5F2',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: '#1B1D2A',
-                      }}
-                    >
-                      {columns.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      variant="soft"
+                      size="sm"
+                      style={{ minHeight: 32, minWidth: 112 }}
+                      options={columns.map((c) => ({ value: c.id, label: c.name }))}
+                    />
                   </div>
                 </div>
               );
@@ -930,7 +904,7 @@ export function TasksPage({
                 <section
                   key={column.id}
                   className="col"
-                  style={{ minWidth: 220, flex: '1 1 220px', border: '1px solid #E7E5DF' }}
+                  style={{ minWidth: 220, flex: '1 1 220px', border: '1px solid #E6E2F5' }}
                 >
                   <div
                     style={{
@@ -946,7 +920,7 @@ export function TasksPage({
                         style={{
                           fontSize: 14,
                           fontWeight: 700,
-                          color: '#1B1D2A',
+                          color: '#181A2C',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',

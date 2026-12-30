@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui/Modal';
 import { Pagination } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { MembersListSkeleton } from '../../../components/ui/Skeleton';
 import { useProjectStore } from '../store/project.store';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -197,11 +198,11 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
   }
 
   return (
-    <section style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
+    <section style={{ background: '#fff', border: '1px solid #E6E2F5', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Project Members</h2>
-          <div style={{ fontSize: 13, color: '#6A6E85', marginTop: 4 }}>
+          <h2 style={{ margin: 0, fontSize: 20, color: '#181A2C' }}>Project Members</h2>
+          <div style={{ fontSize: 13, color: '#6C7090', marginTop: 4 }}>
             {membersPagination?.total ?? members.length} member{members.length === 1 ? '' : 's'}
           </div>
         </div>
@@ -227,12 +228,12 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name or email..."
           aria-label="Search project members"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+          style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
         />
-        <select
+        <Select
           value={roleFilter}
-          onChange={(e) => {
-            const nextRole = e.target.value as ProjectMemberRole | 'All';
+          onChange={(val) => {
+            const nextRole = val as ProjectMemberRole | 'All';
             setRoleFilter(nextRole);
             void fetchMembers(projectId, {
               page: 1,
@@ -242,11 +243,12 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
             });
           }}
           aria-label="Filter by role"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-        >
-          <option value="All">All roles</option>
-          {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
-        </select>
+          fullWidth
+          options={[
+            { value: 'All', label: 'All roles' },
+            ...roleOptions.map((r) => ({ value: r, label: r })),
+          ]}
+        />
       </div>
 
       {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
@@ -254,22 +256,22 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
       {membersLoading ? (
         <MembersListSkeleton count={4} label="Loading project members" />
       ) : members.length === 0 ? (
-        <div style={{ padding: '24px 0', color: '#6A6E85', fontSize: 14, border: '1px dashed #DDDBD3', borderRadius: 12, textAlign: 'center' }}>
+        <div style={{ padding: '24px 0', color: '#6C7090', fontSize: 14, border: '1px dashed #DCD7EE', borderRadius: 12, textAlign: 'center' }}>
           No members found.
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 10 }}>
           {members.map((member) => (
-            <div key={member.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, border: '1px solid #E7E5E0', borderRadius: 12, background: '#fff' }}>
+            <div key={member.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, border: '1px solid #E6E2F5', borderRadius: 12, background: '#fff' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                 <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#EDE9FE', color: '#5B21B6', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
                   {member.user?.name.charAt(0).toUpperCase() ?? member.userId.charAt(0).toUpperCase()}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, color: '#1B1D2A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontWeight: 600, color: '#181A2C', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {member.user?.name ?? member.userId}
                   </div>
-                  <div style={{ fontSize: 12, color: '#6A6E85' }}>
+                  <div style={{ fontSize: 12, color: '#6C7090' }}>
                     {member.user?.email ?? '—'}
                   </div>
                 </div>
@@ -331,60 +333,58 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
       <Modal open={showAdd} title="Add project member" onClose={() => { if (!membersAdding) setShowAdd(false); }}>
         <form onSubmit={(e) => { e.preventDefault(); void handleAddMember(); }} style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>
               {isPersonal ? 'Collaborator' : 'Organization member'}
             </span>
-            <select
+            <Select
               value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
+              onChange={setSelectedUserId}
               aria-label={isPersonal ? 'Select collaborator' : 'Select organization member'}
               disabled={candidatesLoading || membersAdding}
-              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-            >
-              <option value="">
-                {candidatesLoading
+              fullWidth
+              placeholder={
+                candidatesLoading
                   ? 'Loading members...'
                   : availableCandidates.length === 0
                     ? 'No available members'
-                    : 'Select a member'}
-              </option>
-              {availableCandidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || c.email} ({c.email})
-                </option>
-              ))}
-            </select>
+                    : 'Select a member'
+              }
+              options={availableCandidates.map((c) => ({
+                value: c.id,
+                label: `${c.name || c.email} (${c.email})`,
+              }))}
+            />
           </label>
           {candidatesError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{candidatesError}</div>}
           {!isPersonal && !candidatesLoading && !candidatesError && availableCandidates.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+            <p style={{ margin: 0, fontSize: 13, color: '#6C7090' }}>
               Every organization member is already on this project.
             </p>
           )}
           {isPersonal && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6A6E85', fontSize: 12 }}>
-                <span style={{ flex: 1, height: 1, background: '#E7E5E0' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#6C7090', fontSize: 12 }}>
+                <span style={{ flex: 1, height: 1, background: '#E6E2F5' }} />
                 or invite someone new
-                <span style={{ flex: 1, height: 1, background: '#E7E5E0' }} />
+                <span style={{ flex: 1, height: 1, background: '#E6E2F5' }} />
               </div>
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Email</span>
+                <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Email</span>
                 <input
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   placeholder="Enter user email"
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                  style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
                 />
               </label>
-              <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+              <p style={{ margin: 0, fontSize: 13, color: '#6C7090' }}>
                 Collaborators are people already on your personal projects. New people must have a registered account.
               </p>
             </>
           )}
           {!isPersonal && (
-            <p style={{ margin: 0, fontSize: 13, color: '#6A6E85' }}>
+            <p style={{ margin: 0, fontSize: 13, color: '#6C7090' }}>
               Choose a member of this organization to add to the project.
             </p>
           )}
@@ -402,8 +402,8 @@ export function ProjectMembersSection({ projectId, organizationId, workspaceType
 
       <Modal open={!!pendingRemove} title="Remove member" onClose={() => { if (!membersDeleting) setPendingRemove(null); }}>
         <div style={{ display: 'grid', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 14, color: '#4A4E63', lineHeight: 1.5 }}>
-            Remove <strong style={{ color: '#1B1D2A' }}>{pendingRemove?.user?.name ?? pendingRemove?.userId}</strong> from this project?
+          <p style={{ margin: 0, fontSize: 14, color: '#4A4E6C', lineHeight: 1.5 }}>
+            Remove <strong style={{ color: '#181A2C' }}>{pendingRemove?.user?.name ?? pendingRemove?.userId}</strong> from this project?
           </p>
           {membersError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{membersError}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

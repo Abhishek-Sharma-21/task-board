@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui/Modal';
+import { Select } from '../../../components/ui/Select';
 import type { BoardColumn } from '../../boards/types/board.types';
 import type { ProjectMember } from '../../projects/types/project.types';
 import type { CreateTaskInput, TaskLabel, TaskPriority } from '../types/task.types';
@@ -123,33 +124,32 @@ export function TaskFormModal({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="task-column">Column</label>
-            <select
+            <Select
               id="task-column"
+              aria-label="Column"
               value={boardColumnId}
-              onChange={(e) => setBoardColumnId(e.target.value)}
-              required
-            >
-              {columns.length === 0 && <option value="">No columns</option>}
-              {columns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={setBoardColumnId}
+              fullWidth
+              placeholder="No columns"
+              options={columns.map((c) => ({ value: c.id, label: c.name }))}
+            />
           </div>
 
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="task-priority">Priority</label>
-            <select
+            <Select
               id="task-priority"
+              aria-label="Priority"
               value={priority}
-              onChange={(e) => setPriority(e.target.value as TaskPriority)}
-            >
-              <option value="Low">Low</option>
-              <option value="Medium">Medium</option>
-              <option value="High">High</option>
-              <option value="Urgent">Urgent</option>
-            </select>
+              onChange={(val) => setPriority(val as TaskPriority)}
+              fullWidth
+              options={[
+                { value: 'Low', label: 'Low' },
+                { value: 'Medium', label: 'Medium' },
+                { value: 'High', label: 'High' },
+                { value: 'Urgent', label: 'Urgent' },
+              ]}
+            />
           </div>
         </div>
 
@@ -210,7 +210,7 @@ export function TaskFormModal({
         </div>
 
         <div style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>Labels</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>Labels</span>
           {labels.length === 0 ? (
             <div className="muted" style={{ fontSize: 12 }}>
               No labels yet. Use the <strong>Labels</strong> button in the board toolbar to create labels.
@@ -229,9 +229,9 @@ export function TaskFormModal({
                       fontWeight: 600,
                       padding: '4px 10px',
                       borderRadius: 999,
-                      border: `1px solid ${selected ? label.color : '#DDDBD3'}`,
+                      border: `1px solid ${selected ? label.color : '#DCD7EE'}`,
                       background: selected ? `${label.color}24` : '#fff',
-                      color: selected ? label.color : '#4A4E63',
+                      color: selected ? label.color : '#4A4E6C',
                     }}
                   >
                     {selected ? '✓ ' : ''}
@@ -244,7 +244,7 @@ export function TaskFormModal({
         </div>
 
         <div style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>Assignees</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>Assignees</span>
           {members.length === 0 ? (
             <div className="muted" style={{ fontSize: 12 }}>
               No project members available yet. Add members to this project in the Members tab.

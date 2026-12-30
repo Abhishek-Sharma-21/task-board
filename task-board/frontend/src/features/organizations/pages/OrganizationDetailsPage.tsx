@@ -127,34 +127,62 @@ export function OrganizationDetailsPage() {
   const canManage = org.role === 'Owner' || org.role === 'Admin';
 
   return (
-    <div style={{ padding: 24, maxWidth: 920, display: 'grid', gap: 20 }}>
+    <div style={{ maxWidth: 1240, width: '100%', display: 'grid', gap: 18 }}>
       <button
         className="btn-ghost"
         onClick={() => navigate('/board')}
-        style={{ width: 'fit-content', minHeight: 36, padding: '0 12px' }}
+        style={{ width: 'fit-content', minHeight: 36, padding: '0 14px', fontSize: 13 }}
       >
-        ← Back
+        ← Back to overview
       </button>
 
-      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>
-              {org.workspaceType === 'PERSONAL' ? 'Personal Workspace' : 'Organization'}
+      <div className="tb-dash-hero" style={{ padding: '20px 24px', alignItems: 'flex-start', flexDirection: 'column', gap: 16 }}>
+        <div style={{ width: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            <span
+              style={{
+                width: 48,
+                height: 48,
+                flex: 'none',
+                borderRadius: 15,
+                background: 'linear-gradient(145deg, #8B7BFF 0%, #5B46E8 100%)',
+                color: '#FFFFFF',
+                fontSize: 18,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 10px 22px rgba(91, 70, 232, 0.3), inset 0 2px 3px rgba(255,255,255,0.4)',
+              }}
+              aria-hidden="true"
+            >
+              {org.name.slice(0, 2).toUpperCase()}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <span className="landing-pill" style={{ fontSize: 11, padding: '3px 10px', marginBottom: 6 }}>
+                {org.workspaceType === 'PERSONAL' ? 'Personal Workspace' : 'Organization'}
+              </span>
+              <h1 className="title" style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em' }}>
+                {org.name}
+              </h1>
             </div>
-            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#1B1D2A' }}>{org.name}</h1>
           </div>
           {isOwner && !editing && (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn-ghost" onClick={() => { clearError(); setName(org.name); setDescription(org.description ?? ''); setEditing(true); }} style={{ minHeight: 38, padding: '0 14px' }}>
+              <button
+                className="btn-ghost"
+                onClick={() => { clearError(); setName(org.name); setDescription(org.description ?? ''); setEditing(true); }}
+                style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
+              >
                 Edit
               </button>
               {org.workspaceType !== 'PERSONAL' && (
                 <button
                   type="button"
+                  className="tb-btn-danger-soft"
                   disabled={deleting}
                   onClick={() => void handleDelete()}
-                  style={{ minHeight: 38, padding: '0 14px', borderRadius: 10, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.7 : 1 }}
+                  style={{ minHeight: 38, padding: '0 14px', opacity: deleting ? 0.7 : 1, cursor: deleting ? 'not-allowed' : 'pointer' }}
                 >
                   {deleting ? 'Deleting...' : 'Delete'}
                 </button>
@@ -164,37 +192,39 @@ export function OrganizationDetailsPage() {
         </div>
 
         {!editing ? (
-          <div style={{ display: 'grid', gap: 16 }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63', marginBottom: 4 }}>Description</div>
-              <div style={{ color: '#1B1D2A', lineHeight: 1.5 }}>{org.description || 'No description'}</div>
+          <div style={{ width: '100%', display: 'grid', gap: 10 }}>
+            <div style={{ color: '#4A4E6C', fontSize: 14, lineHeight: 1.5 }}>
+              {org.description || 'No description'}
             </div>
-            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 14, color: '#4A4E63' }}>
-              <div><span style={{ fontWeight: 600 }}>Your role:</span> {org.role}</div>
-              <div><span style={{ fontWeight: 600 }}>Created:</span> {`${new Date(org.createdAt).getDate()}/${new Date(org.createdAt).getMonth() + 1}/${new Date(org.createdAt).getFullYear()}`}</div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+              <span className="pill">Role: {org.role}</span>
+              <span className="pill" style={{ background: '#FFFFFF', color: '#4A4E6C' }}>
+                Created {`${new Date(org.createdAt).getDate()}/${new Date(org.createdAt).getMonth() + 1}/${new Date(org.createdAt).getFullYear()}`}
+              </span>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleUpdate} style={{ display: 'grid', gap: 14 }}>
+          <form onSubmit={handleUpdate} style={{ width: '100%', display: 'grid', gap: 14 }}>
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Name</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: '#181A2C' }}>Name</span>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 minLength={2}
                 maxLength={100}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                className="tb-control"
               />
             </label>
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: '#181A2C' }}>Description</span>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 maxLength={500}
-                rows={4}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+                rows={3}
+                className="tb-control"
+                style={{ resize: 'vertical' }}
               />
             </label>
             {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
@@ -213,15 +243,15 @@ export function OrganizationDetailsPage() {
       </div>
 
       {org.workspaceType !== 'PERSONAL' && (
-        <div id="org-members" style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
-        <OrganizationMembers
-          organizationId={org.id}
-          canManage={canManage}
-          isOwner={isOwner}
-          currentUserId={user?.id ?? ''}
-          onLeft={() => void refreshAfterMembershipChange()}
-        />
-      </div>
+        <div id="org-members" className="panel" style={{ padding: '22px 24px' }}>
+          <OrganizationMembers
+            organizationId={org.id}
+            canManage={canManage}
+            isOwner={isOwner}
+            currentUserId={user?.id ?? ''}
+            onLeft={() => void refreshAfterMembershipChange()}
+          />
+        </div>
       )}
 
       <OrganizationProjectsSection organizationId={org.id} canManage={canManage} workspaceType={org.workspaceType} />

@@ -58,7 +58,7 @@ export function ManageLabelsModal({
             style={{
               fontSize: 12,
               fontWeight: 600,
-              color: '#6A6E85',
+              color: '#6C7090',
               marginBottom: 8,
               textTransform: 'uppercase',
               letterSpacing: '.04em',
@@ -71,8 +71,8 @@ export function ManageLabelsModal({
               style={{
                 padding: '14px 16px',
                 borderRadius: 10,
-                border: '1px dashed #DDDBD3',
-                color: '#6A6E85',
+                border: '1px dashed #DCD7EE',
+                color: '#6C7090',
                 fontSize: 13,
               }}
             >
@@ -90,7 +90,7 @@ export function ManageLabelsModal({
                       gap: 8,
                       padding: '6px 8px',
                       borderRadius: 10,
-                      border: '1px solid #4F46E5',
+                      border: '1px solid #5E4AE8',
                       background: '#F7F6FE',
                     }}
                   >
@@ -106,7 +106,7 @@ export function ManageLabelsModal({
                       maxLength={50}
                       style={{
                         flex: 1,
-                        border: '1px solid #DDDBD3',
+                        border: '1px solid #DCD7EE',
                         borderRadius: 6,
                         padding: '5px 8px',
                         fontSize: 13,
@@ -116,7 +116,7 @@ export function ManageLabelsModal({
                       type="button"
                       aria-label="Save label"
                       onClick={() => void saveEdit(label.id)}
-                      style={{ border: 0, background: '#4F46E5', color: '#fff', borderRadius: 6, padding: 5, display: 'inline-flex' }}
+                      style={{ border: 0, background: '#5E4AE8', color: '#fff', borderRadius: 6, padding: 5, display: 'inline-flex' }}
                     >
                       <Check size={14} />
                     </button>
@@ -124,7 +124,7 @@ export function ManageLabelsModal({
                       type="button"
                       aria-label="Cancel label edit"
                       onClick={() => setEditingId(null)}
-                      style={{ border: 0, background: 'none', color: '#6A6E85', padding: 5, display: 'inline-flex' }}
+                      style={{ border: 0, background: 'none', color: '#6C7090', padding: 5, display: 'inline-flex' }}
                     >
                       <X size={14} />
                     </button>
@@ -139,7 +139,7 @@ export function ManageLabelsModal({
                       gap: 8,
                       padding: '6px 10px',
                       borderRadius: 10,
-                      border: '1px solid #E7E5DF',
+                      border: '1px solid #E6E2F5',
                       background: '#fff',
                     }}
                   >
@@ -166,7 +166,7 @@ export function ManageLabelsModal({
                           type="button"
                           aria-label={`Edit label ${label.name}`}
                           onClick={() => startEdit(label)}
-                          style={{ border: 0, background: 'none', color: '#6A6E85', padding: 4, display: 'inline-flex' }}
+                          style={{ border: 0, background: 'none', color: '#6C7090', padding: 4, display: 'inline-flex' }}
                         >
                           <Pencil size={13} />
                         </button>
@@ -189,7 +189,7 @@ export function ManageLabelsModal({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14, borderTop: '1px solid #E7E5DF', paddingTop: 16 }}>
+        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14, borderTop: '1px solid #E6E2F5', paddingTop: 16 }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="new-label-name">New label name</label>
             <input
@@ -205,7 +205,7 @@ export function ManageLabelsModal({
           </div>
 
           <div style={{ display: 'grid', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>Color</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>Color</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {COLOR_SWATCHES.map((swatch) => (
                 <button
@@ -218,8 +218,8 @@ export function ManageLabelsModal({
                     height: 28,
                     borderRadius: 999,
                     background: swatch,
-                    border: color === swatch ? '3px solid #1B1D2A' : '2px solid #fff',
-                    boxShadow: '0 0 0 1px #DDDBD3',
+                    border: color === swatch ? '3px solid #181A2C' : '2px solid #fff',
+                    boxShadow: '0 0 0 1px #DCD7EE',
                   }}
                 />
               ))}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, CheckCircle2, Info, Trash2 } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { Select } from '../../../components/ui/Select';
 import { useProjectStore } from '../store/project.store';
 import { useProjectSidebarStore } from '../store/project-sidebar.store';
 import type { Project, ProjectPriority, ProjectStatus } from '../types/project.types';
@@ -140,7 +141,7 @@ export function ProjectSettingsSection({
   return (
     <div style={{ display: 'grid', gap: 24 }}>
       <div>
-        <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Project settings</h2>
+        <h2 style={{ margin: 0, fontSize: 20, color: '#181A2C' }}>Project settings</h2>
         <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
           Manage project details, schedule, archive status, and deletion.
         </p>
@@ -213,11 +214,11 @@ export function ProjectSettingsSection({
           gap: 16,
           padding: 20,
           borderRadius: 12,
-          border: '1px solid #E7E5DF',
+          border: '1px solid #E6E2F5',
           background: '#FAF9F6',
         }}
       >
-        <div style={{ fontSize: 15, fontWeight: 700, color: '#1B1D2A' }}>General details</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#181A2C' }}>General details</div>
 
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="settings-project-name">Project name</label>
@@ -262,34 +263,28 @@ export function ProjectSettingsSection({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="settings-project-status">Status</label>
-            <select
+            <Select
               id="settings-project-status"
+              aria-label="Project status"
               value={status}
-              onChange={(e) => setStatus(e.target.value as ProjectStatus)}
+              onChange={(val) => setStatus(val as ProjectStatus)}
               disabled={!canManage || updating}
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+              fullWidth
+              options={STATUS_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+            />
           </div>
 
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="settings-project-priority">Priority</label>
-            <select
+            <Select
               id="settings-project-priority"
+              aria-label="Project priority"
               value={priority}
-              onChange={(e) => setPriority(e.target.value as ProjectPriority)}
+              onChange={(val) => setPriority(val as ProjectPriority)}
               disabled={!canManage || updating}
-            >
-              {PRIORITY_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+              fullWidth
+              options={PRIORITY_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+            />
           </div>
 
           <div className="field" style={{ marginBottom: 0 }}>
@@ -353,12 +348,12 @@ export function ProjectSettingsSection({
           flexWrap: 'wrap',
           padding: 20,
           borderRadius: 12,
-          border: '1px solid #E7E5DF',
+          border: '1px solid #E6E2F5',
           background: '#fff',
         }}
       >
         <div style={{ display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#1B1D2A' }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#181A2C' }}>
             {isArchived ? 'Restore project' : 'Archive project'}
           </div>
           <div className="muted" style={{ fontSize: 13 }}>
@@ -444,7 +439,7 @@ export function ProjectSettingsSection({
         onClose={() => setShowDeleteModal(false)}
       >
         <form onSubmit={handleDelete} style={{ display: 'grid', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#4A4E63' }}>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#4A4E6C' }}>
             This action cannot be undone. Type <strong>{project.name}</strong> to permanently delete this project and all of its boards and tasks.
           </p>
           <div className="field" style={{ marginBottom: 0 }}>

@@ -82,7 +82,7 @@ export function Pagination({
       }}
     >
       {!compact && (
-        <div style={{ fontSize: 13, color: '#6A6E85' }}>
+        <div style={{ fontSize: 13, color: '#6C7090' }}>
           {total !== undefined
             ? `Showing ${start}–${end} of ${total} (Page ${safePage} of ${safeTotalPages})`
             : `Page ${safePage} of ${safeTotalPages}`}
@@ -109,7 +109,7 @@ export function Pagination({
           item === 'ellipsis' ? (
             <span
               key={`ellipsis-${idx}`}
-              style={{ padding: '0 4px', fontSize, color: '#6A6E85' }}
+              style={{ padding: '0 4px', fontSize, color: '#6C7090' }}
             >
               …
             </span>
@@ -125,9 +125,9 @@ export function Pagination({
                 minHeight: btnMinHeight,
                 padding: compact ? '0 7px' : '0 10px',
                 borderRadius: 8,
-                border: item === safePage ? '1px solid #4F46E5' : '1px solid #DDDBD3',
-                background: item === safePage ? '#4F46E5' : '#fff',
-                color: item === safePage ? '#fff' : '#1B1D2A',
+                border: item === safePage ? '1px solid #5E4AE8' : '1px solid #DCD7EE',
+                background: item === safePage ? '#5E4AE8' : '#fff',
+                color: item === safePage ? '#fff' : '#181A2C',
                 fontSize,
                 fontWeight: item === safePage ? 700 : 500,
                 cursor: disabled ? 'not-allowed' : 'pointer',

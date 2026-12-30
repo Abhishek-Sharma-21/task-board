@@ -295,13 +295,13 @@ export function ProjectDetailsPage() {
         {backLabel}
       </button>
 
-      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
+      <div style={{ background: '#fff', border: '1px solid #E6E2F5', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 13, color: '#6A6E85', marginBottom: 4 }}>
+            <div style={{ fontSize: 13, color: '#6C7090', marginBottom: 4 }}>
               {workspaceName} / Project
             </div>
-            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#1B1D2A' }}>{project.name}</h1>
+            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, color: '#181A2C' }}>{project.name}</h1>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: '#E0E7FF', color: '#3730A3' }}>{project.status}</span>
@@ -314,11 +314,11 @@ export function ProjectDetailsPage() {
           </div>
         </div>
 
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#4A4E63' }}>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#4A4E6C' }}>
           {project.description || 'No description'}
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, fontSize: 14, color: '#4A4E63' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, fontSize: 14, color: '#4A4E6C' }}>
           <div><span style={{ fontWeight: 600 }}>Start:</span> {formatDate(project.startDate)}</div>
           <div><span style={{ fontWeight: 600 }}>Due:</span> {formatDate(project.dueDate)}</div>
           <div><span style={{ fontWeight: 600 }}>Created:</span> {formatDate(project.createdAt)}</div>
@@ -376,9 +376,9 @@ export function ProjectDetailsPage() {
                   left: 0,
                   width: 280,
                   background: '#fff',
-                  border: '1px solid #E7E5DF',
+                  border: '1px solid #E6E2F5',
                   borderRadius: 12,
-                  boxShadow: '0 14px 32px rgba(27,29,42,.14)',
+                  boxShadow: '0 14px 32px rgba(24, 26, 44,.14)',
                   padding: 10,
                   zIndex: 40,
                   display: 'grid',
@@ -393,7 +393,7 @@ export function ProjectDetailsPage() {
                       left: 9,
                       top: '50%',
                       transform: 'translateY(-50%)',
-                      color: '#6A6E85',
+                      color: '#6C7090',
                     }}
                   />
                   <input
@@ -405,7 +405,7 @@ export function ProjectDetailsPage() {
                       width: '100%',
                       padding: '6px 8px 6px 28px',
                       borderRadius: 8,
-                      border: '1px solid #DDDBD3',
+                      border: '1px solid #DCD7EE',
                       fontSize: 13,
                     }}
                   />
@@ -436,8 +436,8 @@ export function ProjectDetailsPage() {
                             padding: '8px 10px',
                             borderRadius: 8,
                             border: 0,
-                            background: selected ? '#EEEDFB' : 'transparent',
-                            color: selected ? '#3B36C4' : '#1B1D2A',
+                            background: selected ? '#EEEBFF' : 'transparent',
+                            color: selected ? '#4D38D6' : '#181A2C',
                             fontWeight: selected ? 600 : 500,
                             fontSize: 13,
                             textAlign: 'left',
@@ -469,8 +469,8 @@ export function ProjectDetailsPage() {
           onClick={() => setShowNewBoardModal(true)}
           style={{
             borderStyle: 'dashed',
-            borderColor: '#4F46E5',
-            color: '#4F46E5',
+            borderColor: '#5E4AE8',
+            color: '#5E4AE8',
             fontWeight: 600,
           }}
         >
@@ -510,7 +510,7 @@ export function ProjectDetailsPage() {
         ))}
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24 }}>
+      <div style={{ background: '#fff', border: '1px solid #E6E2F5', borderRadius: 16, padding: 24 }}>
         {tab === 'Board' && (
           <BoardPage
             organizationId={effectiveOrgId}

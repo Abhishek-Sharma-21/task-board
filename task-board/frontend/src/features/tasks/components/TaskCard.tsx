@@ -52,7 +52,7 @@ export function TaskCard({
       style={{
         cursor: onClick ? 'pointer' : 'default',
         opacity: isDragging ? 0.55 : 1,
-        border: overdue ? '1px solid #FECACA' : '1px solid #E7E5DF',
+        border: overdue ? '1px solid #FECACA' : '1px solid #E6E2F5',
         transition: 'box-shadow 0.15s ease, transform 0.15s ease',
       }}
     >
@@ -113,7 +113,7 @@ export function TaskCard({
             style={{
               margin: '6px 0 0',
               fontSize: 12,
-              color: '#6A6E85',
+              color: '#6C7090',
               lineHeight: 1.45,
               display: '-webkit-box',
               WebkitLineClamp: 2,
@@ -136,7 +136,7 @@ export function TaskCard({
               gap: 4,
               fontSize: 11,
               fontWeight: overdue ? 600 : 500,
-              color: overdue ? '#DC2626' : '#6A6E85',
+              color: overdue ? '#DC2626' : '#6C7090',
               background: overdue ? '#FEF2F2' : 'transparent',
               padding: overdue ? '2px 6px' : 0,
               borderRadius: 6,
@@ -229,9 +229,9 @@ export function TaskCard({
                   onAssignClick();
                 }}
                 style={{
-                  border: '1px dashed #D1D5DB',
-                  background: '#FAF9F6',
-                  color: '#4A4E63',
+                  border: '1px dashed #C9C2E6',
+                  background: '#F8F7FF',
+                  color: '#4D38D6',
                   borderRadius: 999,
                   height: 24,
                   padding: task.assignees.length === 0 ? '0 8px' : '0 6px',

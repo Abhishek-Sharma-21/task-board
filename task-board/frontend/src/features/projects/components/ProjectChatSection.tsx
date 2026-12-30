@@ -211,10 +211,10 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <MessageSquare size={18} color="#4F46E5" />
+          <MessageSquare size={18} color="#5E4AE8" />
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, color: '#1B1D2A' }}>Project Chat</h2>
-            <div style={{ fontSize: 12, color: '#6A6E85' }}>
+            <h2 style={{ margin: 0, fontSize: 18, color: '#181A2C' }}>Project Chat</h2>
+            <div style={{ fontSize: 12, color: '#6C7090' }}>
               Real-time discussion and shared attachments for project members
             </div>
           </div>
@@ -264,7 +264,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
         onScroll={() => setOpenMenu(null)}
         style={{
           background: '#F9FAFB',
-          border: '1px solid #E7E5E0',
+          border: '1px solid #E6E2F5',
           borderRadius: 14,
           padding: 16,
           minHeight: 320,
@@ -282,12 +282,12 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
             style={{
               margin: 'auto',
               textAlign: 'center',
-              color: '#6A6E85',
+              color: '#6C7090',
               padding: 24,
               maxWidth: 340,
             }}
           >
-            <div style={{ fontWeight: 600, color: '#1B1D2A', marginBottom: 4 }}>
+            <div style={{ fontWeight: 600, color: '#181A2C', marginBottom: 4 }}>
               No messages yet
             </div>
             <div style={{ fontSize: 13 }}>
@@ -336,9 +336,9 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                     maxWidth:
                       own && !isDeleted && !isEditing ? 'calc(72% - 38px)' : '72%',
                     minWidth: 0,
-                    background: isDeleted ? '#F3F4F6' : own ? '#4F46E5' : '#FFFFFF',
-                    color: isDeleted ? '#6A6E85' : own ? '#FFFFFF' : '#1B1D2A',
-                    border: own && !isDeleted ? 'none' : '1px solid #E7E5E0',
+                    background: isDeleted ? '#F3F4F6' : own ? '#5E4AE8' : '#FFFFFF',
+                    color: isDeleted ? '#6C7090' : own ? '#FFFFFF' : '#181A2C',
+                    border: own && !isDeleted ? 'none' : '1px solid #E6E2F5',
                     borderRadius: 14,
                     padding: '10px 14px',
                     display: 'grid',
@@ -347,7 +347,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                   }}
                 >
                   {!own && (
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#4F46E5' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#5E4AE8' }}>
                       {msg.sender.name}
                     </div>
                   )}
@@ -520,7 +520,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                       border: 0,
                       background:
                         openMenu?.message.id === msg.id ? '#EEF2FF' : 'transparent',
-                      color: '#6A6E85',
+                      color: '#6C7090',
                       cursor: 'pointer',
                       padding: 0,
                     }}
@@ -564,7 +564,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
               display: 'grid',
               gap: 2,
               background: '#FFFFFF',
-              border: '1px solid #E7E5E0',
+              border: '1px solid #E6E2F5',
               borderRadius: 10,
               boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
               padding: 6,
@@ -588,7 +588,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                   padding: '8px 10px',
                   fontSize: 13,
                   fontWeight: 600,
-                  color: '#1B1D2A',
+                  color: '#181A2C',
                   background: 'transparent',
                   border: 0,
                   borderRadius: 8,
@@ -666,7 +666,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
                   background: 'transparent',
                   cursor: 'pointer',
                   padding: 0,
-                  color: '#4338CA',
+                  color: '#4E37D6',
                   display: 'flex',
                 }}
               >
@@ -684,7 +684,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
           gap: 10,
           alignItems: 'flex-end',
           background: '#FFFFFF',
-          border: '1px solid #DDDBD3',
+          border: '1px solid #DCD7EE',
           borderRadius: 12,
           padding: 10,
         }}
@@ -743,7 +743,7 @@ export function ProjectChatSection({ projectId }: { projectId: string }) {
             fontFamily: 'inherit',
             padding: '8px 4px',
             background: 'transparent',
-            color: '#1B1D2A',
+            color: '#181A2C',
           }}
         />
 

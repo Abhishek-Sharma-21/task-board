@@ -65,7 +65,7 @@ export function AssignTaskModal({
               left: 10,
               top: '50%',
               transform: 'translateY(-50%)',
-              color: '#6A6E85',
+              color: '#6C7090',
             }}
           />
           <input
@@ -77,7 +77,7 @@ export function AssignTaskModal({
               width: '100%',
               padding: '8px 10px 8px 32px',
               borderRadius: 10,
-              border: '1px solid #DDDBD3',
+              border: '1px solid #DCD7EE',
               fontSize: 13,
             }}
           />
@@ -107,7 +107,7 @@ export function AssignTaskModal({
                     gap: 10,
                     padding: '8px 10px',
                     borderRadius: 10,
-                    border: checked ? '1px solid #4F46E5' : '1px solid #E7E5DF',
+                    border: checked ? '1px solid #5E4AE8' : '1px solid #E6E2F5',
                     background: checked ? '#F7F6FE' : '#fff',
                     textAlign: 'left',
                     width: '100%',
@@ -137,7 +137,7 @@ export function AssignTaskModal({
                       style={{
                         fontSize: 13,
                         fontWeight: 600,
-                        color: '#1B1D2A',
+                        color: '#181A2C',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -164,7 +164,7 @@ export function AssignTaskModal({
                       height: 20,
                       borderRadius: 6,
                       border: checked ? '0' : '1px solid #D1D5DB',
-                      background: checked ? '#4F46E5' : '#fff',
+                      background: checked ? '#5E4AE8' : '#fff',
                       color: '#fff',
                       display: 'inline-flex',
                       alignItems: 'center',

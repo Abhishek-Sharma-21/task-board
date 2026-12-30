@@ -174,7 +174,7 @@ export function CardGridSkeleton({
           key={idx}
           style={{
             background: '#fff',
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
             borderRadius: 14,
             padding: 16,
             display: 'grid',
@@ -260,7 +260,7 @@ export function MembersListSkeleton({
             justifyContent: 'space-between',
             gap: 12,
             padding: '12px 14px',
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
             background: '#fff',
           }}
@@ -305,7 +305,7 @@ export function InvitationsListSkeleton({ count = 3 }: { count?: number }) {
             gap: 12,
             padding: 16,
             background: '#fff',
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
             flexWrap: 'wrap',
           }}
@@ -354,7 +354,7 @@ export function KanbanColumnsSkeleton({
           style={{
             minWidth: 220,
             flex: '1 1 220px',
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
           }}
         >
           <Skeleton height={4} borderRadius={999} muted />
@@ -392,7 +392,7 @@ export function KanbanColumnsSkeleton({
           {/* KanbanColumn dashed "Add task" footer */}
           <div
             style={{
-              border: '1.5px dashed #DDDBD3',
+              border: '1.5px dashed #DCD7EE',
               borderRadius: 10,
               minHeight: 44,
               display: 'flex',
@@ -446,7 +446,7 @@ export function KanbanBoardSkeleton({ isEmbedded = false }: { isEmbedded?: boole
           alignItems: 'center',
           flexWrap: 'wrap',
           background: '#FAF9F6',
-          border: '1px solid #E7E5E0',
+          border: '1px solid #E6E2F5',
           borderRadius: 12,
           padding: 10,
         }}
@@ -553,7 +553,7 @@ export function ProjectDetailsSkeleton() {
             width: 118,
             height: 38,
             borderRadius: 999,
-            border: '1.5px dashed #DDDBD3',
+            border: '1.5px dashed #DCD7EE',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -597,7 +597,7 @@ export function TasksListSkeleton({
             justifyContent: 'space-between',
             gap: 12,
             padding: '14px 16px',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
             background: '#fff',
           }}
@@ -673,7 +673,7 @@ export function KpiStripSkeleton({ count = 5 }: { count?: number }) {
           key={idx}
           style={{
             background: '#fff',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 14,
             padding: 16,
             display: 'grid',
@@ -754,7 +754,7 @@ export function CalendarSkeleton() {
           padding: 16,
           background: '#FFFFFF',
           borderRadius: 16,
-          border: '1px solid #E7E5DF',
+          border: '1px solid #E6E2F5',
           display: 'grid',
           gap: 14,
         }}
@@ -781,7 +781,7 @@ export function CalendarSkeleton() {
         {/* 7-column day-of-week header + 5-week calendar grid */}
         <div
           style={{
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 10,
             overflow: 'hidden',
           }}
@@ -790,8 +790,8 @@ export function CalendarSkeleton() {
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-              borderBottom: '1px solid #E7E5DF',
-              background: '#FAF9F7',
+              borderBottom: '1px solid #E6E2F5',
+              background: '#F8F7FF',
             }}
           >
             {Array.from({ length: 7 }).map((_, dayIdx) => (
@@ -801,7 +801,7 @@ export function CalendarSkeleton() {
                   padding: '8px 6px',
                   display: 'flex',
                   justifyContent: 'center',
-                  borderRight: dayIdx < 6 ? '1px solid #E7E5DF' : undefined,
+                  borderRight: dayIdx < 6 ? '1px solid #E6E2F5' : undefined,
                 }}
               >
                 <Skeleton width={28} height={11} borderRadius={4} />
@@ -1166,7 +1166,7 @@ export function TasksPageSkeleton() {
           alignItems: 'center',
           flexWrap: 'wrap',
           background: '#FAF9F6',
-          border: '1px solid #E7E5E0',
+          border: '1px solid #E6E2F5',
           borderRadius: 12,
           padding: 10,
         }}
@@ -1205,7 +1205,7 @@ export function NotificationsSettingsSkeleton() {
                 alignItems: 'center',
                 gap: 12,
                 padding: '12px 8px',
-                borderTop: '1px solid #F3F2EE',
+                borderTop: '1px solid #F1EEFF',
               }}
             >
               <div style={{ display: 'grid', gap: 5, flex: 1 }}>
@@ -1262,7 +1262,7 @@ export function OrgNotificationSettingsSkeleton() {
               alignItems: 'center',
               gap: 12,
               padding: '11px 8px',
-              borderTop: idx === 0 ? undefined : '1px solid #F3F2EE',
+              borderTop: idx === 0 ? undefined : '1px solid #F1EEFF',
             }}
           >
             <div style={{ flex: 1 }}>
@@ -1306,7 +1306,7 @@ export function ChatMessagesSkeleton({ count = 4 }: { count?: number }) {
                 width: own ? '42%' : '54%',
                 maxWidth: 420,
                 background: own ? '#EEF2FF' : '#FFFFFF',
-                border: '1px solid #E7E5E0',
+                border: '1px solid #E6E2F5',
                 borderRadius: 14,
                 padding: '12px 14px',
                 display: 'grid',
@@ -1340,7 +1340,7 @@ export function ProjectFilesSkeleton({ count = 4 }: { count?: number }) {
             justifyContent: 'space-between',
             gap: 12,
             padding: '12px 14px',
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
             background: '#fff',
           }}
@@ -1372,7 +1372,7 @@ export function UnscheduledTasksSkeleton({ count = 3 }: { count?: number }) {
       aria-label="Loading unscheduled tasks"
       style={{
         background: '#fff',
-        border: '1px solid #E7E5DF',
+        border: '1px solid #E6E2F5',
         borderRadius: 14,
         padding: 18,
         display: 'grid',

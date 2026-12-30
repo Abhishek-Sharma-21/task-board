@@ -9,14 +9,7 @@ export function Header({
   onMenuClick: () => void;
 }) {
   return (
-    <header
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingBottom: 4,
-      }}
-    >
+    <header className="tb-app-header">
       <button
         type="button"
         className="mobile-menu-toggle"
@@ -27,7 +20,9 @@ export function Header({
       >
         <Menu size={20} aria-hidden="true" />
       </button>
-      <NotificationBell />
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <NotificationBell />
+      </div>
     </header>
   );
 }

@@ -148,9 +148,10 @@ export function ManageBoardsModal({
               justifyContent: 'space-between',
               gap: 10,
               padding: '10px 12px',
-              borderRadius: 10,
-              border: b.id === currentBoardId ? '1px solid #4F46E5' : '1px solid #E7E5DF',
-              background: b.id === currentBoardId ? '#F7F6FE' : '#fff',
+              borderRadius: 14,
+              border: b.id === currentBoardId ? '1.5px solid #5E4AE8' : '1px solid #E6E2F5',
+              background: b.id === currentBoardId ? 'linear-gradient(135deg, #F7F5FF 0%, #EFEAFF 100%)' : '#fff',
+              boxShadow: b.id === currentBoardId ? '0 4px 12px rgba(88, 67, 230, 0.1)' : 'none',
             }}
           >
             <button
@@ -168,12 +169,12 @@ export function ManageBoardsModal({
                 padding: 0,
               }}
             >
-              <div style={{ fontWeight: 600, fontSize: 14, color: '#1B1D2A', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 600, fontSize: 14, color: '#181A2C', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {b.name}
                 </span>
                 {b.isDefault && (
-                  <span className="pill" style={{ background: '#EEEDFB', color: '#3B36C4' }}>
+                  <span className="pill" style={{ background: '#EEEBFF', color: '#4D38D6' }}>
                     Default
                   </span>
                 )}
@@ -252,7 +253,7 @@ export function ConfirmDeleteModal({
   return (
     <Modal open={open} title={title} onClose={onClose}>
       <div style={{ display: 'grid', gap: 18 }}>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#4A4E63' }}>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#4A4E6C' }}>
           {description}
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -264,11 +265,12 @@ export function ConfirmDeleteModal({
             disabled={deleting}
             onClick={() => void onConfirm()}
             style={{
-              minHeight: 44,
+              minHeight: 42,
               padding: '0 18px',
-              borderRadius: 10,
+              borderRadius: 12,
               border: 0,
-              background: '#DC2626',
+              background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
+              boxShadow: '0 6px 16px rgba(220, 38, 38, 0.28)',
               color: '#fff',
               fontWeight: 600,
               fontSize: 14,

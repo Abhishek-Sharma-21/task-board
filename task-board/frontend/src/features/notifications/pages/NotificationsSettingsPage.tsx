@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BellOff, Building2, Lock, PauseCircle, PlayCircle, ShieldCheck, User } from 'lucide-react';
 import { NotificationsSettingsSkeleton } from '../../../components/ui/Skeleton';
+import { Select } from '../../../components/ui/Select';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { OrganizationNotificationSettingsSection } from '../components/OrganizationNotificationSettingsSection';
 import { useNotificationsStore } from '../store/notifications.store';
@@ -135,13 +136,15 @@ export function NotificationsSettingsPage() {
 
   return (
     <div className="notification-settings-page" style={{ padding: 24, maxWidth: 1320, display: 'grid', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+      <div className="tb-dash-hero">
         <div>
-          <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '4px 11px', marginBottom: 10 }}>
             Management
-          </div>
-          <h1 className="title">Notifications</h1>
-          <div className="muted" style={{ marginTop: 4 }}>
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, letterSpacing: '-0.03em' }}>
+            Notifications
+          </h1>
+          <div className="muted" style={{ marginTop: 6, fontSize: 14 }}>
             Central notification control for your Personal preferences and Organization-wide rules.
           </div>
         </div>
@@ -158,20 +161,11 @@ export function NotificationsSettingsPage() {
       >
         {/* Grid 1: Personal Notifications */}
           <section aria-label="Personal notifications" className="notification-settings-column" style={{ display: 'grid', gap: 16 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              padding: '10px 14px',
-              background: '#fff',
-              border: '1px solid #E7E5DF',
-              borderRadius: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15, color: '#1B1D2A' }}>
-              <User size={16} color="#4F46E5" />
+          <div className="tb-section-strip">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: 15, color: '#181A2C' }}>
+              <span className="tb-icon-chip" aria-hidden="true">
+                <User size={16} />
+              </span>
               Personal Notifications
             </div>
             <span className="pill">Preferences &amp; DND</span>
@@ -182,7 +176,7 @@ export function NotificationsSettingsPage() {
           {/* Notification Preferences Matrix */}
           <section className="panel" style={{ display: 'grid', gap: 16 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, color: '#1B1D2A' }}>
+              <h2 style={{ margin: 0, fontSize: 18, color: '#181A2C' }}>
                 Notification preferences
               </h2>
               <p className="muted" style={{ margin: '4px 0 0' }}>
@@ -193,7 +187,7 @@ export function NotificationsSettingsPage() {
             <div className="notification-table-wrap" style={{ overflowX: 'auto' }}>
               <table className="notification-preferences-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #E7E5DF', color: '#6A6E85', fontSize: 12, textAlign: 'left' }}>
+                  <tr style={{ borderBottom: '1px solid #E6E2F5', color: '#6C7090', fontSize: 12, textAlign: 'left' }}>
                     <th style={{ padding: '10px 8px' }}>Notification</th>
                     <th style={{ padding: '10px 8px', textAlign: 'center', width: 130 }}>In-app</th>
                     <th style={{ padding: '10px 8px', textAlign: 'center', width: 130 }}>Email</th>
@@ -207,47 +201,39 @@ export function NotificationsSettingsPage() {
                       email: meta.defaultEmail,
                     };
                     return (
-                      <tr key={meta.key} style={{ borderBottom: '1px solid #F3F2EE' }}>
+                      <tr key={meta.key} style={{ borderBottom: '1px solid #F1EEFF' }}>
                         <td style={{ padding: '12px 8px' }}>
-                          <div style={{ fontWeight: 600, color: '#1B1D2A' }}>{meta.label}</div>
-                          <div style={{ fontSize: 12, color: '#6A6E85' }}>{meta.description}</div>
+                          <div style={{ fontWeight: 600, color: '#181A2C' }}>{meta.label}</div>
+                          <div style={{ fontSize: 12, color: '#6C7090' }}>{meta.description}</div>
                         </td>
                         <td style={{ padding: '12px 8px', textAlign: 'center' }}>
                           <button
                             type="button"
+                            role="switch"
+                            aria-checked={value.inApp}
                             aria-label={`${meta.label} In-app`}
-                            aria-pressed={value.inApp}
                             disabled={Boolean(eff?.mandatoryInApp || eff?.disabledByOrg)}
                             onClick={() => toggleChannel(meta.key, 'inApp')}
-                            className={`chip ${value.inApp ? 'on' : ''}`}
-                            style={{
-                              minHeight: 32,
-                              padding: '4px 12px',
-                              fontSize: 12,
-                              opacity: eff?.mandatoryInApp || eff?.disabledByOrg ? 0.7 : 1,
-                            }}
+                            className={`tb-switch${value.inApp ? ' is-on' : ''}`}
                           >
-                            {eff?.mandatoryInApp && <Lock size={11} />}
-                            {value.inApp ? 'On' : 'Off'}
+                            <span className="tb-switch-thumb">
+                              {eff?.mandatoryInApp && <Lock size={10} />}
+                            </span>
                           </button>
                         </td>
                         <td style={{ padding: '12px 8px', textAlign: 'center' }}>
                           <button
                             type="button"
+                            role="switch"
+                            aria-checked={value.email}
                             aria-label={`${meta.label} Email`}
-                            aria-pressed={value.email}
                             disabled={Boolean(eff?.mandatoryEmail || eff?.disabledByOrg)}
                             onClick={() => toggleChannel(meta.key, 'email')}
-                            className={`chip ${value.email ? 'on' : ''}`}
-                            style={{
-                              minHeight: 32,
-                              padding: '4px 12px',
-                              fontSize: 12,
-                              opacity: eff?.mandatoryEmail || eff?.disabledByOrg ? 0.7 : 1,
-                            }}
+                            className={`tb-switch${value.email ? ' is-on' : ''}`}
                           >
-                            {eff?.mandatoryEmail && <Lock size={11} />}
-                            {value.email ? 'On' : 'Off'}
+                            <span className="tb-switch-thumb">
+                              {eff?.mandatoryEmail && <Lock size={10} />}
+                            </span>
                           </button>
                         </td>
                       </tr>
@@ -261,22 +247,29 @@ export function NotificationsSettingsPage() {
           {/* Do Not Disturb (DND) Card */}
           <section className="panel notification-dnd-panel" style={{ display: 'grid', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <BellOff size={18} color="#4F46E5" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                <span className="tb-icon-chip" aria-hidden="true">
+                  <BellOff size={17} />
+                </span>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 18, color: '#1B1D2A' }}>Do Not Disturb</h2>
+                  <h2 style={{ margin: 0, fontSize: 18, color: '#181A2C' }}>Do Not Disturb</h2>
                   <div className="muted">Quiet schedule and temporary notification pauses</div>
                 </div>
               </div>
 
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={dndEnabled}
-                  onChange={(e) => setDndEnabled(e.target.checked)}
-                />
-                Enable DND
-              </label>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontWeight: 600, fontSize: 13.5, color: '#181A2C' }}>
+                <span>Enable DND</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={dndEnabled}
+                  aria-label="Enable DND"
+                  onClick={() => setDndEnabled((v) => !v)}
+                  className={`tb-switch${dndEnabled ? ' is-on' : ''}`}
+                >
+                  <span className="tb-switch-thumb" />
+                </button>
+              </div>
             </div>
 
             {isPausedNow && pausedUntil && (
@@ -333,22 +326,18 @@ export function NotificationsSettingsPage() {
 
               <label className="field" style={{ marginBottom: 0 }}>
                 <span>Timezone</span>
-                <select
+                <Select
                   aria-label="Timezone"
                   value={dndTimezone}
-                  onChange={(e) => setDndTimezone(e.target.value)}
-                >
-                  {timezones.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDndTimezone}
+                  fullWidth
+                  options={timezones.map((tz) => ({ value: tz, label: tz }))}
+                />
               </label>
             </div>
 
             <div style={{ display: 'grid', gap: 8 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>Repeat on</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>Repeat on</span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {WEEKDAYS.map((day) => {
                   const active = dndDays.includes(day);
@@ -369,7 +358,7 @@ export function NotificationsSettingsPage() {
             </div>
 
             <div style={{ display: 'grid', gap: 8 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>
                 Pause notifications temporarily
               </span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -403,14 +392,19 @@ export function NotificationsSettingsPage() {
               </div>
             </div>
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#1B1D2A', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={dndDisableEmail}
-                onChange={(e) => setDndDisableEmail(e.target.checked)}
-              />
-              Disable email notifications during DND
-            </label>
+            <div className="tb-flag-card">
+              <span>Disable email notifications during DND</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dndDisableEmail}
+                aria-label="Disable email notifications during DND"
+                onClick={() => setDndDisableEmail((v) => !v)}
+                className={`tb-switch${dndDisableEmail ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
 
             <div
               style={{
@@ -419,12 +413,12 @@ export function NotificationsSettingsPage() {
                 gap: 8,
                 padding: '10px 12px',
                 borderRadius: 10,
-                background: '#F6F5F2',
+                background: '#F6F5FC',
                 fontSize: 12,
-                color: '#4A4E63',
+                color: '#4A4E6C',
               }}
             >
-              <ShieldCheck size={15} color="#4F46E5" />
+              <ShieldCheck size={15} color="#5E4AE8" />
               <span>
                 Non-urgent notifications are held quietly during DND. Security alerts and critical account notifications remain active.
               </span>
@@ -456,43 +450,27 @@ export function NotificationsSettingsPage() {
             opacity: !activeOrgMembership ? 0.55 : 1,
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-              padding: '10px 14px',
-              background: '#fff',
-              border: '1px solid #E7E5DF',
-              borderRadius: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15, color: '#1B1D2A' }}>
-              <Building2 size={16} color="#4F46E5" />
+          <div className="tb-section-strip">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: 15, color: '#181A2C' }}>
+              <span className="tb-icon-chip" aria-hidden="true">
+                <Building2 size={16} />
+              </span>
               Organization Notifications
             </div>
             {memberships.length > 0 ? (
-              <select
+              <Select
                 className="notification-org-select"
                 aria-label="Organization policy context"
                 value={activeOrgId ?? ''}
-                onChange={(e) => setOrgId(e.target.value)}
-                style={{
-                  border: '1px solid #DDDBD3',
-                  borderRadius: 10,
-                  padding: '6px 10px',
-                  fontSize: 13,
-                  background: '#FAF9F7',
-                }}
-              >
-                {memberships.map((m) => (
-                  <option key={m.organization.id} value={m.organization.id}>
-                    {m.organization.name} ({m.role})
-                  </option>
-                ))}
-              </select>
+                onChange={setOrgId}
+                variant="soft"
+                size="sm"
+                menuMinWidth={200}
+                options={memberships.map((m) => ({
+                  value: m.organization.id,
+                  label: `${m.organization.name} (${m.role})`,
+                }))}
+              />
             ) : (
               <span className="pill">Disabled</span>
             )}
@@ -500,7 +478,7 @@ export function NotificationsSettingsPage() {
 
           {!activeOrgMembership ? (
             <div className="panel" style={{ display: 'grid', gap: 8, cursor: 'not-allowed' }}>
-              <h2 style={{ margin: 0, fontSize: 17, color: '#1B1D2A' }}>
+              <h2 style={{ margin: 0, fontSize: 17, color: '#181A2C' }}>
                 Organization notifications disabled
               </h2>
               <p className="muted" style={{ margin: 0 }}>
@@ -515,7 +493,7 @@ export function NotificationsSettingsPage() {
           ) : (
             <div className="panel" style={{ display: 'grid', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 17, color: '#1B1D2A' }}>
+                <h2 style={{ margin: 0, fontSize: 17, color: '#181A2C' }}>
                   {activeOrgMembership.organization.name}
                 </h2>
                 <span className="pill">{activeOrgMembership.role}</span>

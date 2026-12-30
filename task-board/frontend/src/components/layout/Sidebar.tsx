@@ -10,6 +10,7 @@ import {
   ChevronRight,
   FolderKanban,
   LayoutGrid,
+  LogOut,
   Mail,
   Plus,
   Settings,
@@ -21,11 +22,20 @@ import {
   X,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
+import { Select } from '../ui/Select';
 import { SidebarNavSkeleton } from '../ui/Skeleton';
 import { useAiStore } from '../../features/ai/store/ai.store';
 import { useAuthStore } from '../../features/auth/store/auth.store';
 import { useNotificationsStore } from '../../features/notifications/store/notifications.store';
 import { useOrganizationStore } from '../../features/organizations/store/organization.store';
+
+function getInitials(name?: string | null): string {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function DisabledNavItem({
   icon,
@@ -43,7 +53,7 @@ function DisabledNavItem({
       disabled
       aria-disabled="true"
       title={title}
-      style={{ opacity: 0.45, cursor: 'not-allowed', color: '#6A6E85' }}
+      style={{ opacity: 0.45, cursor: 'not-allowed', color: '#6C7090' }}
     >
       {icon}
       <span>{label}</span>
@@ -155,7 +165,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
             <path d="M5 12l4 4 10-10" />
           </svg>
         </span>
-        TaskSpace
+        TaskBoard
         <button
           type="button"
           className="mobile-sidebar-close"
@@ -182,21 +192,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
           type="button"
           onClick={() => setOrgExpanded((v) => !v)}
           aria-expanded={orgExpanded}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'none',
-            border: 0,
-            width: '100%',
-            padding: '12px 10px 4px',
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: '.08em',
-            textTransform: 'uppercase',
-            color: '#6A6E85',
-            cursor: 'pointer',
-          }}
+          className="tb-side-section-btn"
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Building2 size={13} />
@@ -212,33 +208,22 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
             ) : hasOrg && activeOrgId ? (
               <>
                 <div style={{ padding: '4px 6px 6px' }}>
-                  <select
+                  <Select
                     aria-label="Active organization"
                     value={activeOrgId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
+                    onChange={(nextId) => {
                       setSelectedOrganizationId(nextId);
                       if (location.pathname.startsWith('/organizations/')) {
                         navigate(`/organizations/${nextId}${location.search}`);
                       }
                     }}
-                    style={{
-                      width: '100%',
-                      padding: '7px 10px',
-                      borderRadius: 9,
-                      border: '1px solid #DDDBD3',
-                      background: '#F6F5F2',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: '#1B1D2A',
-                    }}
-                  >
-                    {memberships.map((m) => (
-                      <option key={m.organization.id} value={m.organization.id}>
-                        {m.organization.name} ({m.role})
-                      </option>
-                    ))}
-                  </select>
+                    variant="soft"
+                    fullWidth
+                    options={memberships.map((m) => ({
+                      value: m.organization.id,
+                      label: `${m.organization.name} (${m.role})`,
+                    }))}
+                  />
                 </div>
 
                 <NavLink className={({ isActive }) => `nav ${isActive ? 'on' : ''}`} to="/board">
@@ -274,7 +259,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
                 <div
                   style={{
                     fontSize: 12,
-                    color: '#6A6E85',
+                    color: '#6C7090',
                     padding: '4px 10px 6px',
                   }}
                 >
@@ -292,7 +277,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
             <button
               type="button"
               className="nav"
-              style={{ color: '#3B36C4' }}
+              style={{ color: '#4D38D6' }}
               onClick={openCreate}
             >
               <Plus size={16} />
@@ -308,21 +293,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
           type="button"
           onClick={() => setPersonalExpanded((v) => !v)}
           aria-expanded={personalExpanded}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'none',
-            border: 0,
-            width: '100%',
-            padding: '14px 10px 4px',
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: '.08em',
-            textTransform: 'uppercase',
-            color: '#6A6E85',
-            cursor: 'pointer',
-          }}
+          className="tb-side-section-btn"
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <User size={13} />
@@ -376,21 +347,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
           type="button"
           onClick={() => setManagementExpanded((v) => !v)}
           aria-expanded={managementExpanded}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'none',
-            border: 0,
-            width: '100%',
-            padding: '14px 10px 4px',
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: '.08em',
-            textTransform: 'uppercase',
-            color: '#6A6E85',
-            cursor: 'pointer',
-          }}
+          className="tb-side-section-btn"
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <SlidersHorizontal size={13} />
@@ -421,10 +378,37 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
       </div>
 
       {/* Account Footer */}
-      <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid #E7E5E0' }}>
+      <div className="tb-side-account">
         {user && (
-          <div style={{ fontSize: 13, color: '#4A4E63', padding: '0 10px', marginBottom: 8 }}>
-            {user.name}
+          <div className="tb-side-user">
+            <span className="tb-side-avatar" aria-hidden="true">
+              {getInitials(user.name)}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: '#181A2C',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {user.name}
+              </div>
+              <div
+                style={{
+                  fontSize: 11.5,
+                  color: '#6C7090',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {user.email}
+              </div>
+            </div>
           </div>
         )}
         <button
@@ -433,6 +417,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
           style={{
             width: '100%',
             color: '#B91C1C',
+            fontWeight: 600,
             opacity: loggingOut ? 0.7 : 1,
             cursor: loggingOut ? 'not-allowed' : 'pointer',
           }}
@@ -450,14 +435,15 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
             }
           }}
         >
-          {loggingOut ? 'Logging out...' : 'Logout'}
+          <LogOut size={16} />
+          <span>{loggingOut ? 'Logging out...' : 'Logout'}</span>
         </button>
       </div>
 
       <Modal open={showCreate} title="Create organization" onClose={closeCreate}>
         <form onSubmit={handleCreate} style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Name</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Name</span>
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -466,11 +452,11 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
               minLength={2}
               maxLength={100}
               autoFocus
-              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+              className="tb-auth-input"
             />
           </label>
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>
               Description (optional)
             </span>
             <textarea
@@ -479,13 +465,8 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
               placeholder="What does this team work on?"
               maxLength={500}
               rows={3}
-              style={{
-                border: '1px solid #DDDBD3',
-                borderRadius: 10,
-                padding: '10px 12px',
-                fontSize: 14,
-                resize: 'vertical',
-              }}
+              className="tb-auth-input"
+              style={{ resize: 'vertical' }}
             />
           </label>
           {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}

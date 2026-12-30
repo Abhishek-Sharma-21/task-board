@@ -30,7 +30,7 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(27, 29, 42, 0.45)',
+        background: 'rgba(24, 26, 44, 0.45)',
         display: 'grid',
         placeItems: 'center',
         padding: 20,
@@ -47,13 +47,13 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
           background: '#fff',
           borderRadius: 16,
           padding: 24,
-          boxShadow: '0 20px 48px rgba(27, 29, 42, 0.18)',
+          boxShadow: '0 20px 48px rgba(24, 26, 44, 0.18)',
           display: 'grid',
           gap: 16,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 20, lineHeight: 1.2, color: '#1B1D2A' }}>{title}</h2>
+          <h2 style={{ margin: 0, fontSize: 20, lineHeight: 1.2, color: '#181A2C' }}>{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -61,7 +61,7 @@ export function Modal({ open, title, onClose, children, maxWidth = 480 }: ModalP
             style={{
               border: 0,
               background: 'none',
-              color: '#6A6E85',
+              color: '#6C7090',
               cursor: 'pointer',
               fontSize: 22,
               lineHeight: 1,

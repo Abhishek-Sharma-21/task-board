@@ -14,7 +14,7 @@ const MESSAGES_BY_MODE: Record<AuthSplashMode, string[]> = {
     'Syncing boards and tasks…',
   ],
   signup: [
-    'Creating your TaskSpace account…',
+    'Creating your TaskBoard account…',
     'Preparing your verification code…',
     'Almost ready to verify…',
   ],
@@ -79,13 +79,13 @@ export function AuthSplashScreen({ mode, userName }: AuthSplashScreenProps) {
         </div>
 
         <div style={{ display: 'grid', gap: 6 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#4F46E5' }}>
-            TaskSpace
+          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5E4AE8' }}>
+            TaskBoard
           </div>
-          <h1 style={{ margin: 0, fontSize: 26, lineHeight: 1.2, letterSpacing: '-0.02em', color: '#1B1D2A' }}>
+          <h1 style={{ margin: 0, fontSize: 26, lineHeight: 1.2, letterSpacing: '-0.02em', color: '#181A2C' }}>
             {heading}
           </h1>
-          <p style={{ margin: 0, fontSize: 14, color: '#4A4E63', minHeight: 21 }}>
+          <p style={{ margin: 0, fontSize: 14, color: '#4A4E6C', minHeight: 21 }}>
             {statusText}
           </p>
         </div>
@@ -102,14 +102,14 @@ export function AuthSplashScreen({ mode, userName }: AuthSplashScreenProps) {
                 width: idx === stepIndex ? 20 : 7,
                 height: 7,
                 borderRadius: 999,
-                background: idx === stepIndex ? '#4F46E5' : '#DDDBD3',
+                background: idx === stepIndex ? '#5E4AE8' : '#DCD7EE',
                 transition: 'width 0.25s ease, background-color 0.25s ease',
               }}
             />
           ))}
         </div>
 
-        <div style={{ fontSize: 12, color: '#6A6E85', paddingTop: 4 }}>
+        <div style={{ fontSize: 12, color: '#6C7090', paddingTop: 4 }}>
           {tipText}
         </div>
       </div>

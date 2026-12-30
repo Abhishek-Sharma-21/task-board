@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Select } from '../../../components/ui/Select';
 import type { CreateProjectInput, Project, ProjectPriority, ProjectStatus } from '../types/project.types';
 
 interface ProjectFormProps {
@@ -65,7 +66,7 @@ export function ProjectForm({ initial, submitting = false, submitLabel, onSubmit
   return (
     <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14 }}>
       <label style={{ display: 'grid', gap: 6 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Name</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Name</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -73,79 +74,75 @@ export function ProjectForm({ initial, submitting = false, submitLabel, onSubmit
           minLength={3}
           maxLength={150}
           placeholder="Project name"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+          style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
         />
       </label>
 
       <label style={{ display: 'grid', gap: 6 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Description</span>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           maxLength={2000}
           rows={3}
           placeholder="Description (optional)"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+          style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
         />
       </label>
 
       <label style={{ display: 'grid', gap: 6 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Cover image URL</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Cover image URL</span>
         <input
           value={coverImageUrl}
           onChange={(e) => setCoverImageUrl(e.target.value)}
           maxLength={500}
           placeholder="https://... (optional)"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+          style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
         />
       </label>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Status</span>
-          <select
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Status</span>
+          <Select
+            aria-label="Project status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-          >
-            {statusOptions.map((opt) => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </select>
+            onChange={(val) => setStatus(val as ProjectStatus)}
+            fullWidth
+            options={statusOptions.map((opt) => ({ value: opt, label: opt }))}
+          />
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Priority</span>
-          <select
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Priority</span>
+          <Select
+            aria-label="Project priority"
             value={priority}
-            onChange={(e) => setPriority(e.target.value as ProjectPriority)}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-          >
-            {priorityOptions.map((opt) => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </select>
+            onChange={(val) => setPriority(val as ProjectPriority)}
+            fullWidth
+            options={priorityOptions.map((opt) => ({ value: opt, label: opt }))}
+          />
         </label>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Start date</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Start date</span>
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+            style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
           />
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Due date</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Due date</span>
           <input
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+            style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
           />
         </label>
       </div>

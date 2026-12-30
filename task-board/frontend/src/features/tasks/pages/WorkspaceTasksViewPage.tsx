@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { CheckSquare, Plus, Search } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Pagination } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { WorkspaceTasksSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr, useSummaryCacheStore } from '../../../lib/swr-cache';
 import { toast } from '../../../store/toast.store';
@@ -66,7 +67,7 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   const [creatingTask, setCreatingTask] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 7;
 
   const loadTasks = useCallback(async () => {
     const filter =
@@ -317,149 +318,196 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 18, maxWidth: 1120 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+    <div className="tb-projects-shell">
+      <div className="tb-dash-hero" style={{ padding: '16px 22px' }}>
         <div>
-          <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '3px 10px', marginBottom: 8 }}>
             {scope === 'personal' ? 'Personal Workspace' : activeMembership?.organization.name ?? 'Organization'}
-          </div>
-          <h1 className="title">{scope === 'personal' ? 'Personal Tasks' : 'My Tasks'}</h1>
-          <div className="muted" style={{ marginTop: 4 }}>
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em' }}>
+            {scope === 'personal' ? 'Personal Tasks' : 'My Tasks'}
+          </h1>
+          <div className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>
             {scope === 'personal'
               ? 'All tasks across your private personal projects.'
               : 'Tasks across projects in your active organization.'}
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ position: 'relative', minWidth: 220 }}>
-            <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6A6E85' }} />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks..."
-              style={{
-                width: '100%',
-                padding: '8px 10px 8px 32px',
-                borderRadius: 10,
-                border: '1px solid #DDDBD3',
-                background: '#fff',
-                fontSize: 13,
-              }}
-            />
-          </div>
-          <select
-            aria-label="Filter priority"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as TaskPriority | 'ALL')}
-            style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid #DDDBD3', background: '#fff', fontSize: 13 }}
+        {scope === 'personal' && (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void openCreateModal()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 16px' }}
           >
-            <option value="ALL">All priorities</option>
-            <option value="Urgent">Urgent</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
-          <select
-            aria-label="Filter stage"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as BoardColumnType | 'ALL')}
-            style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid #DDDBD3', background: '#fff', fontSize: 13 }}
-          >
-            <option value="ALL">All stages</option>
-            <option value="TODO">To Do</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="REVIEW">Review</option>
-            <option value="DONE">Done</option>
-          </select>
-
-          {scope === 'personal' && (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => void openCreateModal()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 14px' }}
-            >
-              <Plus size={15} />
-              New task
-            </button>
-          )}
-        </div>
+            <Plus size={15} />
+            New task
+          </button>
+        )}
       </div>
 
-      {error && <div style={{ color: '#B91C1C', fontSize: 14 }}>{error}</div>}
+      <section className="tb-projects-panel">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+            <span className="tb-icon-chip" aria-hidden="true">
+              <CheckSquare size={17} />
+            </span>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: '#181A2C' }}>
+                {scope === 'personal' ? 'Task List' : 'Assigned & Workspace Tasks'}
+              </h2>
+              <div style={{ fontSize: 12.5, color: '#6C7090', marginTop: 2 }}>
+                {totalCount} task{totalCount === 1 ? '' : 's'} · {PAGE_SIZE} per page
+              </div>
+            </div>
+          </div>
 
-      {filtered.length === 0 ? (
-        <div
-          style={{
-            background: '#fff',
-            border: '1px solid #E7E5DF',
-            borderRadius: 14,
-            padding: 24,
-            color: '#6A6E85',
-            fontSize: 14,
-          }}
-        >
-          No tasks found in this workspace.
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: 8 }}>
-          {paginatedTasks.map((task) => {
-            const p = PRIORITY_CONFIG[task.priority];
-            const c = COLUMN_TYPE_CONFIG[task.columnType];
-            const overdue = isTaskOverdue(task, task.columnType);
-            return (
-              <button
-                key={task.id}
-                type="button"
-                onClick={() => navigate(getTaskBoardPath(task))}
-                style={{
-                  textAlign: 'left',
-                  background: '#fff',
-                  border: '1px solid #E7E5DF',
-                  borderRadius: 12,
-                  padding: '12px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'grid', gap: 4 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14, color: '#1B1D2A' }}>{task.title}</div>
-                  <div style={{ fontSize: 12, color: '#6A6E85' }}>
-                    {task.projectName} · {task.boardName}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: c.bg, color: c.color }}>
-                    {task.columnName}
-                  </span>
-                  <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: p.bg, color: p.color }}>
-                    {p.label}
-                  </span>
-                  {task.dueDate && (
-                    <span style={{ fontSize: 12, fontWeight: 600, color: overdue ? '#B91C1C' : '#6A6E85' }}>
-                      {formatShortDate(task.dueDate)}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-          <div style={{ paddingTop: 6 }}>
-            <Pagination
-              showWhenSinglePage
-              page={currentPage}
-              totalPages={totalPages}
-              total={totalCount}
-              pageSize={PAGE_SIZE}
-              onPageChange={setPage}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', minWidth: 220 }}>
+              <Search
+                size={15}
+                style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#6C7090' }}
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search tasks..."
+                className="tb-control"
+                style={{ padding: '8px 12px 8px 34px', fontSize: 13 }}
+              />
+            </div>
+            <Select
+              aria-label="Filter priority"
+              value={priority}
+              onChange={(val) => setPriority(val as TaskPriority | 'ALL')}
+              size="sm"
+              style={{ minWidth: 134 }}
+              options={[
+                { value: 'ALL', label: 'All priorities' },
+                { value: 'Urgent', label: 'Urgent' },
+                { value: 'High', label: 'High' },
+                { value: 'Medium', label: 'Medium' },
+                { value: 'Low', label: 'Low' },
+              ]}
+            />
+            <Select
+              aria-label="Filter stage"
+              value={status}
+              onChange={(val) => setStatus(val as BoardColumnType | 'ALL')}
+              size="sm"
+              style={{ minWidth: 128 }}
+              options={[
+                { value: 'ALL', label: 'All stages' },
+                { value: 'TODO', label: 'To Do' },
+                { value: 'IN_PROGRESS', label: 'In Progress' },
+                { value: 'REVIEW', label: 'Review' },
+                { value: 'DONE', label: 'Done' },
+              ]}
             />
           </div>
         </div>
-      )}
+
+        {error && <div style={{ color: '#B91C1C', fontSize: 14 }}>{error}</div>}
+
+        {filtered.length === 0 ? (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              padding: '28px 16px',
+              color: '#6C7090',
+              fontSize: 14,
+              border: '1.5px dashed #DCD7EE',
+              borderRadius: 16,
+              background: '#FCFBFF',
+              textAlign: 'center',
+            }}
+          >
+            <span>No tasks found in this workspace.</span>
+            {scope === 'personal' && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void openCreateModal()}
+                style={{ minHeight: 36, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={15} /> Create your first task
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+            {paginatedTasks.map((task) => {
+              const p = PRIORITY_CONFIG[task.priority];
+              const c = COLUMN_TYPE_CONFIG[task.columnType];
+              const overdue = isTaskOverdue(task, task.columnType);
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  className="tb-dash-task-row"
+                  onClick={() => navigate(getTaskBoardPath(task))}
+                  style={{ padding: '11px 15px' }}
+                >
+                  <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: '#181A2C' }}>{task.title}</div>
+                    <div style={{ fontSize: 12, color: '#6C7090' }}>
+                      {task.projectName} · {task.boardName}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: c.bg,
+                        color: c.color,
+                      }}
+                    >
+                      {task.columnName}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: p.bg,
+                        color: p.color,
+                      }}
+                    >
+                      {p.label}
+                    </span>
+                    {task.dueDate && (
+                      <span style={{ fontSize: 12, fontWeight: 600, color: overdue ? '#DC2626' : '#6C7090' }}>
+                        {formatShortDate(task.dueDate)}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="tb-projects-footer">
+          <Pagination
+            showWhenSinglePage
+            page={currentPage}
+            totalPages={totalPages}
+            total={totalCount}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </div>
+      </section>
 
       <Modal
         open={showCreate}
@@ -470,10 +518,10 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
       >
         <form onSubmit={handleCreatePersonalTask} style={{ display: 'grid', gap: 14 }}>
           {loadingTargets ? (
-            <div style={{ fontSize: 13, color: '#6A6E85' }}>Loading your personal projects...</div>
+            <div style={{ fontSize: 13, color: '#6C7090' }}>Loading your personal projects...</div>
           ) : personalProjects.length === 0 ? (
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>
                 Personal project (auto-created for your first task)
               </span>
               <input
@@ -483,63 +531,57 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
                 required
                 minLength={2}
                 maxLength={100}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+                style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
               />
             </label>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Project</span>
-                <select
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Project</span>
+                <Select
                   aria-label="Personal project"
                   value={selectedProjectId}
-                  onChange={(e) => void handleProjectChange(e.target.value)}
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 10px', fontSize: 13, background: '#fff' }}
-                >
-                  {personalProjects.map((proj) => (
-                    <option key={proj.id} value={proj.id}>
-                      {proj.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => void handleProjectChange(val)}
+                  fullWidth
+                  options={personalProjects.map((proj) => ({
+                    value: proj.id,
+                    label: proj.name,
+                  }))}
+                />
               </label>
 
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Board</span>
-                <select
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Board</span>
+                <Select
                   aria-label="Personal board"
                   value={selectedBoardId}
-                  onChange={(e) => handleBoardChange(e.target.value)}
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 10px', fontSize: 13, background: '#fff' }}
-                >
-                  {boards.map((board) => (
-                    <option key={board.id} value={board.id}>
-                      {board.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleBoardChange}
+                  fullWidth
+                  options={boards.map((board) => ({
+                    value: board.id,
+                    label: board.name,
+                  }))}
+                />
               </label>
 
               <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Column</span>
-                <select
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Column</span>
+                <Select
                   aria-label="Board column"
                   value={selectedColumnId}
-                  onChange={(e) => setSelectedColumnId(e.target.value)}
-                  style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 10px', fontSize: 13, background: '#fff' }}
-                >
-                  {activeColumns.map((col) => (
-                    <option key={col.id} value={col.id}>
-                      {col.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedColumnId}
+                  fullWidth
+                  options={activeColumns.map((col) => ({
+                    value: col.id,
+                    label: col.name,
+                  }))}
+                />
               </label>
             </div>
           )}
 
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Title</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Title</span>
             <input
               aria-label="Task title"
               value={taskTitle}
@@ -549,12 +591,12 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
               minLength={1}
               maxLength={200}
               autoFocus
-              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+              style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
             />
           </label>
 
           <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>
               Description (optional)
             </span>
             <textarea
@@ -563,34 +605,35 @@ export function WorkspaceTasksViewPage({ scope }: WorkspaceTasksViewPageProps) {
               onChange={(e) => setTaskDescription(e.target.value)}
               placeholder="Notes or details..."
               rows={3}
-              style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+              style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
             />
           </label>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Priority</span>
-              <select
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Priority</span>
+              <Select
                 aria-label="Task priority"
                 value={taskPriority}
-                onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 10px', fontSize: 13, background: '#fff' }}
-              >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
-              </select>
+                onChange={(val) => setTaskPriority(val as TaskPriority)}
+                fullWidth
+                options={[
+                  { value: 'Low', label: 'Low' },
+                  { value: 'Medium', label: 'Medium' },
+                  { value: 'High', label: 'High' },
+                  { value: 'Urgent', label: 'Urgent' },
+                ]}
+              />
             </label>
 
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A' }}>Due date</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#181A2C' }}>Due date</span>
               <input
                 type="date"
                 aria-label="Due date"
                 value={taskDueDate}
                 onChange={(e) => setTaskDueDate(e.target.value)}
-                style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '8px 10px', fontSize: 13 }}
+                style={{ border: '1px solid #DCD7EE', borderRadius: 10, padding: '8px 10px', fontSize: 13 }}
               />
             </label>
           </div>

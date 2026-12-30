@@ -1,5 +1,7 @@
 ﻿import { useState } from 'react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import login3dImg from '../../../assets/images/login-3d.webp';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { AuthSplashScreen } from '../components/AuthSplashScreen';
 import { useAuthStore } from '../store/auth.store';
@@ -13,6 +15,7 @@ export function LoginPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState(searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { login, register, loading, error, clearError, setWorkspacePreparing } = useAuthStore();
   const isBusy = loading || submitting;
@@ -55,68 +58,258 @@ export function LoginPage() {
   }
 
   return (
-    <div style={{ background: '#F6F5F2', minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
-      <div style={{ width: '100%', maxWidth: 460, background: '#fff', borderRadius: 24, padding: 32, boxShadow: '0 1px 2px rgba(27,29,42,.04)' }}>
-        <button onClick={onBack} style={{ background: 'none', border: 0, color: '#4F46E5', cursor: 'pointer', padding: 0, marginBottom: 20, fontWeight: 600 }}>← Back</button>
-        <h1 style={{ margin: '0 0 8px', fontSize: 36, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
-          {mode === 'signup' ? 'Create account' : 'Welcome back'}
-        </h1>
-        <p style={{ margin: '0 0 24px', color: '#4A4E63', lineHeight: 1.5 }}>
-          {mode === 'signup' ? 'Start organizing your work in TaskSpace.' : 'Sign in to continue to TaskSpace.'}
-        </p>
+    <div className="tb-auth-page">
+      <div className="tb-auth-split">
+        {/* Left 3D Visual Panel */}
+        <aside className="tb-auth-visual" aria-label="TaskBoard overview">
+          <a href="/" className="tb-logo" onClick={(e) => { e.preventDefault(); onBack(); }}>
+            <span className="tb-logo-mark" aria-hidden="true">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M5 12l4 4 10-10" />
+              </svg>
+            </span>
+            <span>TaskBoard</span>
+          </a>
 
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, background: '#F6F5F2', padding: 4, borderRadius: 12 }}>
-          <button type="button" disabled={isBusy} onClick={() => { setMode('signin'); clearError(); }} style={{ flex: 1, padding: '10px 12px', borderRadius: 9, border: 0, cursor: isBusy ? 'not-allowed' : 'pointer', fontWeight: 600, background: mode === 'signin' ? '#fff' : 'transparent', color: '#1B1D2A', opacity: isBusy ? 0.7 : 1 }}>Sign in</button>
-          <button type="button" disabled={isBusy} onClick={() => { setMode('signup'); clearError(); }} style={{ flex: 1, padding: '10px 12px', borderRadius: 9, border: 0, cursor: isBusy ? 'not-allowed' : 'pointer', fontWeight: 600, background: mode === 'signup' ? '#fff' : 'transparent', color: '#1B1D2A', opacity: isBusy ? 0.7 : 1 }}>Sign up</button>
-        </div>
+          <div className="tb-auth-visual-media">
+            <img
+              src={login3dImg}
+              alt="3D illustration of TaskBoard workspace checklist, security padlock, and calendar"
+              className="tb-auth-visual-img"
+            />
+          </div>
 
-        <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-          {mode === 'signup' && (
+          <div className="tb-auth-visual-copy">
+            <h2>Your calm space to move work forward.</h2>
+            <p>
+              Organize private projects inside <strong>My Space</strong> or collaborate across
+              teams with real-time boards and schedules.
+            </p>
+            <div className="tb-auth-visual-pills">
+              <span className="tb-auth-visual-pill">
+                <CheckCircle2 size={13} color="#16A34A" /> Secure OTP reset
+              </span>
+              <span className="tb-auth-visual-pill">
+                <CheckCircle2 size={13} color="#16A34A" /> Kanban &amp; Calendar
+              </span>
+              <span className="tb-auth-visual-pill">
+                <CheckCircle2 size={13} color="#16A34A" /> Team roles
+              </span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Right Form Panel */}
+        <main className="tb-auth-form-pane">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+            <button
+              type="button"
+              onClick={onBack}
+              style={{
+                background: 'none',
+                border: 0,
+                color: '#5E4AE8',
+                cursor: 'pointer',
+                padding: 0,
+                fontSize: 14,
+                fontWeight: 600,
+              }}
+            >
+              ← Back
+            </button>
+            <span className="tb-logo tb-auth-mobile-logo" style={{ fontSize: 16 }}>
+              <span className="tb-logo-mark" style={{ width: 28, height: 28, borderRadius: 8 }} aria-hidden="true">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12l4 4 10-10" />
+                </svg>
+              </span>
+              <span>TaskBoard</span>
+            </span>
+          </div>
+
+          <h1
+            style={{
+              margin: '0 0 6px',
+              fontSize: 32,
+              fontWeight: 800,
+              lineHeight: 1.12,
+              letterSpacing: '-0.035em',
+              color: '#181A2C',
+            }}
+          >
+            {mode === 'signup' ? 'Create account' : 'Welcome back'}
+          </h1>
+          <p style={{ margin: '0 0 22px', color: '#5A5E7A', fontSize: 14.5, lineHeight: 1.5 }}>
+            {mode === 'signup'
+              ? 'Start organizing your work in TaskBoard.'
+              : 'Sign in to continue to TaskBoard.'}
+          </p>
+
+          <div className="tb-auth-toggle" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              disabled={isBusy}
+              onClick={() => { setMode('signin'); clearError(); }}
+              className={`tb-auth-toggle-btn${mode === 'signin' ? ' is-active' : ''}`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              disabled={isBusy}
+              onClick={() => { setMode('signup'); clearError(); }}
+              className={`tb-auth-toggle-btn${mode === 'signup' ? ' is-active' : ''}`}
+            >
+              Sign up
+            </button>
+          </div>
+
+          <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+            {mode === 'signup' && (
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 600, color: '#2E314A' }}>Name</span>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  required
+                  minLength={2}
+                  autoComplete="name"
+                  className="tb-auth-input"
+                />
+              </label>
+            )}
             <label style={{ display: 'grid', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>Name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" required minLength={2} style={{ padding: 12, borderRadius: 12, border: '1px solid #D9D7D1', fontSize: 15 }} />
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: '#2E314A' }}>Email</span>
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                type="email"
+                required
+                autoComplete="email"
+                className="tb-auth-input"
+              />
             </label>
-          )}
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Email</span>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" type="email" required style={{ padding: 12, borderRadius: 12, border: '1px solid #D9D7D1', fontSize: 15 }} />
-          </label>
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Password</span>
-            <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" type="password" required minLength={8} style={{ padding: 12, borderRadius: 12, border: '1px solid #D9D7D1', fontSize: 15 }} />
-          </label>
-          {mode === 'signin' && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  clearError();
-                  const trimmedEmail = email.trim();
-                  navigate(
-                    trimmedEmail
-                      ? `/forgot-password?email=${encodeURIComponent(trimmedEmail)}`
-                      : '/forgot-password',
-                  );
-                }}
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: '#2E314A' }}>Password</span>
+              <div style={{ position: 'relative' }}>
+                <input
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  className="tb-auth-input"
+                  style={{ paddingRight: 44 }}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 0,
+                    color: '#6C708C',
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
+                </button>
+              </div>
+            </label>
+
+            {mode === 'signin' && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearError();
+                    const trimmedEmail = email.trim();
+                    navigate(
+                      trimmedEmail
+                        ? `/forgot-password?email=${encodeURIComponent(trimmedEmail)}`
+                        : '/forgot-password',
+                    );
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 0,
+                    color: '#5E4AE8',
+                    cursor: 'pointer',
+                    padding: 0,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
                 style={{
-                  background: 'none',
-                  border: 0,
-                  color: '#4F46E5',
-                  cursor: 'pointer',
-                  padding: 0,
-                  fontSize: 14,
-                  fontWeight: 600,
+                  color: '#B91C1C',
+                  fontSize: 13.5,
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  padding: '10px 12px',
+                  borderRadius: 10,
                 }}
               >
-                Forgot password?
-              </button>
-            </div>
-          )}
-          {error && <div style={{ color: '#B91C1C', fontSize: 14, background: '#FEF2F2', padding: '10px 12px', borderRadius: 10 }}>{error}</div>}
-          <button className="landing-btn" type="submit" disabled={isBusy} style={{ width: '100%', marginTop: 4, opacity: isBusy ? 0.7 : 1, cursor: isBusy ? 'not-allowed' : 'pointer' }}>
-            {isBusy ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign in'}
-          </button>
-        </form>
+                {error}
+              </div>
+            )}
+
+            <button
+              className="landing-btn"
+              type="submit"
+              disabled={isBusy}
+              style={{
+                width: '100%',
+                marginTop: 4,
+                opacity: isBusy ? 0.7 : 1,
+                cursor: isBusy ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {isBusy ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign in'}
+              {!isBusy && <ArrowRight size={16} />}
+            </button>
+          </form>
+        </main>
       </div>
     </div>
   );

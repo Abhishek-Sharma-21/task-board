@@ -36,7 +36,7 @@ function formatUploadedAt(iso: string): string {
 function renderFileIcon(mimeType: string) {
   const lower = (mimeType || '').toLowerCase();
   if (lower.startsWith('image/')) {
-    return <FileImage size={18} color="#4F46E5" />;
+    return <FileImage size={18} color="#5E4AE8" />;
   }
   if (lower.includes('pdf') || lower.startsWith('text/')) {
     return <FileText size={18} color="#0D9488" />;
@@ -171,12 +171,12 @@ export function ProjectFilesSection({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <FolderOpen size={18} color="#4F46E5" />
+          <FolderOpen size={18} color="#5E4AE8" />
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, color: '#1B1D2A' }}>
+            <h2 style={{ margin: 0, fontSize: 18, color: '#181A2C' }}>
               Project Files ({pagination.total})
             </h2>
-            <div style={{ fontSize: 12, color: '#6A6E85' }}>
+            <div style={{ fontSize: 12, color: '#6C7090' }}>
               Documents, images, and attachments shared in this project or its chat
             </div>
           </div>
@@ -191,7 +191,7 @@ export function ProjectFilesSection({
                 left: 10,
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#6A6E85',
+                color: '#6C7090',
               }}
             />
             <input
@@ -207,7 +207,7 @@ export function ProjectFilesSection({
                 minHeight: 38,
                 padding: '6px 12px 6px 30px',
                 borderRadius: 10,
-                border: '1px solid #DDDBD3',
+                border: '1px solid #DCD7EE',
                 fontSize: 13,
               }}
             />
@@ -256,13 +256,13 @@ export function ProjectFilesSection({
           void handleUploadFiles(dropped);
         }}
         style={{
-          border: `1.5px dashed ${dragActive ? '#4F46E5' : '#D5D2CA'}`,
+          border: `1.5px dashed ${dragActive ? '#5E4AE8' : '#D5D2CA'}`,
           background: dragActive ? '#EEF2FF' : '#FAF9F6',
           borderRadius: 12,
           padding: '14px 18px',
           textAlign: 'center',
           fontSize: 13,
-          color: '#6A6E85',
+          color: '#6C7090',
         }}
       >
         Drag &amp; drop files here or click <strong>Upload File</strong> (up to 10 MB per file)
@@ -275,11 +275,11 @@ export function ProjectFilesSection({
       ) : files.length === 0 ? (
         <div
           style={{
-            border: '1px solid #E7E5E0',
+            border: '1px solid #E6E2F5',
             borderRadius: 12,
             padding: 32,
             textAlign: 'center',
-            color: '#6A6E85',
+            color: '#6C7090',
             fontSize: 14,
           }}
         >
@@ -303,7 +303,7 @@ export function ProjectFilesSection({
                   justifyContent: 'space-between',
                   gap: 14,
                   padding: '12px 14px',
-                  border: '1px solid #E7E5E0',
+                  border: '1px solid #E6E2F5',
                   borderRadius: 12,
                   background: '#FFFFFF',
                   flexWrap: 'wrap',
@@ -331,7 +331,7 @@ export function ProjectFilesSection({
                         style={{
                           fontSize: 14,
                           fontWeight: 600,
-                          color: '#1B1D2A',
+                          color: '#181A2C',
                           wordBreak: 'break-word',
                         }}
                       >
@@ -345,14 +345,14 @@ export function ProjectFilesSection({
                             padding: '2px 7px',
                             borderRadius: 999,
                             background: '#EEF2FF',
-                            color: '#4338CA',
+                            color: '#4E37D6',
                           }}
                         >
                           Shared in Chat
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 12, color: '#6A6E85', marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: '#6C7090', marginTop: 2 }}>
                       {formatFileSize(file.sizeBytes)} • Uploaded by {file.uploadedBy.name} on{' '}
                       {formatUploadedAt(file.createdAt)}
                     </div>

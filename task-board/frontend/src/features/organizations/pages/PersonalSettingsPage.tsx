@@ -42,10 +42,10 @@ export function PersonalSettingsPage() {
         <div
           style={{
             background: '#fff',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 16,
             padding: 24,
-            color: '#6A6E85',
+            color: '#6C7090',
             fontSize: 14,
           }}
         >
@@ -74,52 +74,51 @@ export function PersonalSettingsPage() {
   }
 
   return (
-    <div className="personal-settings-page" style={{ display: 'grid', gap: 20, maxWidth: 720 }}>
-      <div>
-        <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-          Personal Area
-        </div>
-        <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Settings size={24} color="#4F46E5" />
-          Personal Settings
-        </h1>
-        <div className="muted" style={{ marginTop: 4 }}>
-          Manage your private My Space workspace details and personal notification preferences.
+    <div className="personal-settings-page" style={{ display: 'grid', gap: 20, maxWidth: 740 }}>
+      <div className="tb-dash-hero">
+        <div>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '4px 11px', marginBottom: 10 }}>
+            Personal Area
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, letterSpacing: '-0.03em', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Settings size={24} color="#5E4AE8" />
+            Personal Settings
+          </h1>
+          <div className="muted" style={{ marginTop: 6, fontSize: 14 }}>
+            Manage your private My Space workspace details and personal notification preferences.
+          </div>
         </div>
       </div>
 
       <form
         onSubmit={handleSave}
-        className="personal-settings-form"
+        className="personal-settings-form panel"
         style={{
-          background: '#fff',
-          border: '1px solid #E7E5DF',
-          borderRadius: 16,
-          padding: 24,
           display: 'grid',
           gap: 14,
         }}
       >
-        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>My Space Details</h2>
+        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#181A2C' }}>My Space Details</h2>
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Workspace name</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Workspace name</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
             minLength={2}
             maxLength={100}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+            className="tb-control"
           />
         </label>
         <label style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>Description</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>Description</span>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={500}
             rows={3}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, resize: 'vertical' }}
+            className="tb-control"
+            style={{ resize: 'vertical' }}
           />
         </label>
         {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
@@ -137,10 +136,8 @@ export function PersonalSettingsPage() {
       </form>
 
       <div
+        className="panel"
         style={{
-          background: '#fff',
-          border: '1px solid #E7E5DF',
-          borderRadius: 16,
           padding: 20,
           display: 'flex',
           alignItems: 'center',
@@ -150,17 +147,17 @@ export function PersonalSettingsPage() {
         }}
       >
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, color: '#1B1D2A' }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: '#181A2C' }}>
             Notification Preferences &amp; Do Not Disturb
           </div>
-          <div style={{ fontSize: 13, color: '#6A6E85', marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: '#6C7090', marginTop: 2 }}>
             Control your in-app alerts, email notifications, and DND schedule.
           </div>
         </div>
         <Link
           to="/settings/notifications"
           className="chip"
-          style={{ textDecoration: 'none', fontWeight: 600, color: '#3B36C4' }}
+          style={{ textDecoration: 'none', fontWeight: 600, color: '#4D38D6' }}
         >
           <Bell size={14} />
           Configure Notifications

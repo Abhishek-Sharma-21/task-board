@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity,
   AlertCircle,
   Building2,
+  Check,
   CheckCircle2,
   Clock,
   FolderKanban,
@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { OverallDashboardSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -42,24 +43,32 @@ type ActivityScope = 'ALL' | 'ORGANIZATION' | 'PERSONAL';
 const ORG_ACTIVITY_PAGE_SIZE = 5;
 const ACTIVITY_PAGE_SIZE = 10;
 
-function ProgressBar({ completed, total, color }: { completed: number; total: number; color: string }) {
+function ProgressBar({
+  completed,
+  total,
+  gradient,
+}: {
+  completed: number;
+  total: number;
+  gradient: string;
+}) {
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
   return (
     <div style={{ display: 'grid', gap: 6 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6A6E85' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6C7090' }}>
         <span>Completion</span>
-        <strong style={{ color: '#1B1D2A' }}>
+        <strong style={{ color: '#181A2C' }}>
           {completed}/{total} ({pct}%)
         </strong>
       </div>
-      <div style={{ height: 8, borderRadius: 999, background: '#EFEDE8', overflow: 'hidden' }}>
+      <div style={{ height: 9, borderRadius: 999, background: '#EEEBFF', overflow: 'hidden' }}>
         <div
           style={{
             width: `${pct}%`,
             height: '100%',
-            background: color,
+            background: gradient,
             borderRadius: 999,
-            transition: 'width 0.25s ease',
+            transition: 'width 0.3s ease',
           }}
         />
       </div>
@@ -250,31 +259,37 @@ export function OverallDashboardPage() {
 
   if (error) {
     return (
-      <div style={{ padding: 24, color: '#B91C1C' }}>
+      <div className="panel" style={{ padding: 24, color: '#B91C1C', borderColor: '#FECACA', background: '#FEF2F2' }}>
         {error}
       </div>
     );
   }
 
+  const firstName = user?.name?.trim().split(/\s+/)[0] || '';
+
   return (
-    <div style={{ display: 'grid', gap: 20, maxWidth: 1320 }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-        <div>
-          <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
+    <div style={{ display: 'grid', gap: 18, maxWidth: 1360 }}>
+      {/* Welcome Banner */}
+      <div className="tb-dash-hero">
+        <div style={{ minWidth: 0 }}>
+          <span
+            className="landing-pill"
+            style={{ fontSize: 11, padding: '4px 11px', marginBottom: 10 }}
+          >
             Unified Overview
-          </div>
-          <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Activity size={25} color="#4F46E5" />
-            Overall Dashboard
+          </span>
+          <h1
+            className="title"
+            style={{ margin: 0, fontSize: 'clamp(24px, 2.4vw, 30px)', fontWeight: 800, letterSpacing: '-0.03em' }}
+          >
+            {firstName ? `Welcome back, ${firstName}!` : 'Overall Dashboard'}
           </h1>
-          <div className="muted" style={{ marginTop: 4 }}>
-            {user ? `Combined activity for ${user.name} ` : 'Combined activity '}
-            across all Organization teams and your Personal workspace.
+          <div className="muted" style={{ marginTop: 6, fontSize: 14 }}>
+            Let&apos;s get things done today — combined activity across your teams and My Space.
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <Link
             to="/ai"
             className="btn-ghost"
@@ -283,109 +298,233 @@ export function OverallDashboardPage() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
+              color: '#4E37D6',
+              background: '#F4F1FF',
+              borderColor: 'rgba(110, 92, 238, 0.2)',
             }}
           >
             <Sparkles size={15} />
             AI Assistant
           </Link>
-          <Link to="/my-space" className="chip" style={{ textDecoration: 'none', fontWeight: 600 }}>
+          <Link
+            to="/my-space"
+            className="btn-ghost"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
             My Space
           </Link>
-          <Link to="/personal/projects" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Link
+            to="/personal/projects"
+            className="btn-primary"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
             <FolderKanban size={15} />
             Personal Projects
           </Link>
         </div>
       </div>
 
-      {/* Global KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
-        <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Organizations</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>{orgWorkspaces.length}</div>
-          <div style={{ fontSize: 12, color: '#6A6E85' }}>+ 1 Personal space</div>
-        </div>
-        <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Total Projects</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>
-            {orgProjects.length + personalProjects.length + sharedCount}
+      {/* 5 Glossy 3D KPI Stat Cards */}
+      <div className="tb-dash-kpi-grid">
+        <div className="tb-dash-kpi">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#6C7090' }}>Organizations</div>
+            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em', color: '#181A2C', lineHeight: 1.15, marginTop: 4 }}>
+              {orgWorkspaces.length}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#747896', marginTop: 2 }}>+ 1 Personal space</div>
           </div>
-          <div style={{ fontSize: 12, color: '#6A6E85' }}>
-            {orgProjects.length} org · {personalProjects.length} private · {sharedCount} shared
-          </div>
+          <span
+            className="tb-kpi-badge"
+            style={{
+              background: 'linear-gradient(145deg, #8B7BFF 0%, #5B46E8 100%)',
+              boxShadow: '0 8px 18px rgba(91, 70, 232, 0.3), inset 0 2px 3px rgba(255,255,255,0.42)',
+            }}
+            aria-hidden="true"
+          >
+            <Building2 size={20} />
+          </span>
         </div>
-        <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Total Tasks</div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: '#4F46E5' }}>{totalTasks}</div>
-          <div style={{ fontSize: 12, color: '#6A6E85' }}>
-            {totalCompleted} done · {totalTasks - totalCompleted} open
+
+        <div className="tb-dash-kpi">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#6C7090' }}>Total Projects</div>
+            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em', color: '#181A2C', lineHeight: 1.15, marginTop: 4 }}>
+              {orgProjects.length + personalProjects.length + sharedCount}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#747896', marginTop: 2 }}>
+              {orgProjects.length} org · {personalProjects.length} private · {sharedCount} shared
+            </div>
           </div>
+          <span
+            className="tb-kpi-badge"
+            style={{
+              background: 'linear-gradient(145deg, #60A5FA 0%, #2563EB 100%)',
+              boxShadow: '0 8px 18px rgba(37, 99, 235, 0.28), inset 0 2px 3px rgba(255,255,255,0.42)',
+            }}
+            aria-hidden="true"
+          >
+            <FolderKanban size={20} />
+          </span>
         </div>
-        <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Due Soon (3d)</div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: '#B45309' }}>{totalDueSoon}</div>
-          <div style={{ fontSize: 12, color: '#6A6E85' }}>Upcoming deadlines</div>
-        </div>
-        <div className="panel" style={{ padding: 16, display: 'grid', gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#6A6E85' }}>Overdue</div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: totalOverdue > 0 ? '#B91C1C' : '#166534' }}>
-            {totalOverdue}
+
+        <div className="tb-dash-kpi">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#6C7090' }}>Total Tasks</div>
+            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em', color: '#5640E5', lineHeight: 1.15, marginTop: 4 }}>
+              {totalTasks}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#747896', marginTop: 2 }}>
+              {totalCompleted} done · {Math.max(totalTasks - totalCompleted, 0)} open
+            </div>
           </div>
-          <div style={{ fontSize: 12, color: '#6A6E85' }}>Requires attention</div>
+          <span
+            className="tb-kpi-badge"
+            style={{
+              background: 'linear-gradient(145deg, #34D399 0%, #10B981 100%)',
+              boxShadow: '0 8px 18px rgba(16, 185, 129, 0.28), inset 0 2px 3px rgba(255,255,255,0.42)',
+            }}
+            aria-hidden="true"
+          >
+            <Check size={22} strokeWidth={2.8} />
+          </span>
+        </div>
+
+        <div className="tb-dash-kpi">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#6C7090' }}>Due Soon (3d)</div>
+            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em', color: '#D97706', lineHeight: 1.15, marginTop: 4 }}>
+              {totalDueSoon}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#747896', marginTop: 2 }}>Upcoming deadlines</div>
+          </div>
+          <span
+            className="tb-kpi-badge"
+            style={{
+              background: 'linear-gradient(145deg, #FBBF24 0%, #F59E0B 100%)',
+              boxShadow: '0 8px 18px rgba(245, 158, 11, 0.28), inset 0 2px 3px rgba(255,255,255,0.42)',
+            }}
+            aria-hidden="true"
+          >
+            <Clock size={20} />
+          </span>
+        </div>
+
+        <div className="tb-dash-kpi">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: totalOverdue > 0 ? '#DC2626' : '#059669' }}>
+              Overdue
+            </div>
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 800,
+                letterSpacing: '-0.03em',
+                color: totalOverdue > 0 ? '#DC2626' : '#059669',
+                lineHeight: 1.15,
+                marginTop: 4,
+              }}
+            >
+              {totalOverdue}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#747896', marginTop: 2 }}>
+              {totalOverdue > 0 ? 'Requires attention' : 'All caught up'}
+            </div>
+          </div>
+          <span
+            className="tb-kpi-badge"
+            style={{
+              background:
+                totalOverdue > 0
+                  ? 'linear-gradient(145deg, #FB7185 0%, #E11D48 100%)'
+                  : 'linear-gradient(145deg, #34D399 0%, #059669 100%)',
+              boxShadow:
+                totalOverdue > 0
+                  ? '0 8px 18px rgba(225, 29, 72, 0.28), inset 0 2px 3px rgba(255,255,255,0.42)'
+                  : '0 8px 18px rgba(5, 150, 105, 0.28), inset 0 2px 3px rgba(255,255,255,0.42)',
+            }}
+            aria-hidden="true"
+          >
+            {totalOverdue > 0 ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}
+          </span>
         </div>
       </div>
 
-      {/* Two-Area Breakdown Grid: Organization vs Personal */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
-          gap: 18,
-          alignItems: 'start',
-        }}
-      >
+      {/* Two-Column Breakdown Grid: Organization vs Personal */}
+      <div className="tb-dash-split">
         {/* Organization Activity Card */}
         <section aria-label="Organization activity" className="panel" style={{ display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17 }}>
-              <Building2 size={18} color="#4F46E5" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 16.5, color: '#181A2C' }}>
+              <span
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  background: 'linear-gradient(145deg, #EFEAFF 0%, #E1D8FF 100%)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#5640E5',
+                }}
+              >
+                <Building2 size={17} />
+              </span>
               Organization Activity
             </div>
             <span className="pill">{orgPaged.total} joined</span>
           </div>
 
-          <ProgressBar completed={orgCompleted} total={orgTotal} color="#4F46E5" />
+          <ProgressBar
+            completed={orgCompleted}
+            total={orgTotal}
+            gradient="linear-gradient(90deg, #7C66FF 0%, #553FE5 100%)"
+          />
 
           {orgWorkspaces.length === 0 ? (
-            <div style={{ fontSize: 13, color: '#6A6E85', padding: '8px 0' }}>
-              No organizations joined yet. Check <Link to="/invitations" style={{ color: '#4F46E5', fontWeight: 600 }}>Invitations</Link> or create an organization from the sidebar.
+            <div style={{ fontSize: 13.5, color: '#6C7090', padding: '10px 0' }}>
+              No organizations joined yet. Check{' '}
+              <Link to="/invitations" style={{ color: '#5640E5', fontWeight: 600 }}>
+                Invitations
+              </Link>{' '}
+              or create an organization from the sidebar.
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div style={{ display: 'grid', gap: 9 }}>
               {orgPaged.items.map((org) => (
                 <button
                   key={org.id}
                   type="button"
+                  className="tb-dash-org-row"
                   onClick={() => {
                     setSelectedOrganizationId(org.id);
                     navigate('/board');
                   }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: '1px solid #E7E5DF',
-                    background: '#FAF9F7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
                 >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14, color: '#1B1D2A' }}>{org.name}</div>
-                    <div style={{ fontSize: 12, color: '#6A6E85' }}>
-                      {org.projectCount} projects · {org.boardCount} boards · {org.taskCount} tasks
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 36,
+                        height: 36,
+                        flex: 'none',
+                        borderRadius: 11,
+                        background: 'linear-gradient(145deg, #8B7BFF 0%, #5B46E8 100%)',
+                        color: '#FFFFFF',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 4px 10px rgba(91, 70, 232, 0.22)',
+                      }}
+                    >
+                      {org.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, color: '#181A2C' }}>{org.name}</div>
+                      <div style={{ fontSize: 12, color: '#6C7090' }}>
+                        {org.projectCount} projects · {org.boardCount} boards · {org.taskCount} tasks
+                      </div>
                     </div>
                   </div>
                   <span className="pill">{org.role}</span>
@@ -407,8 +546,21 @@ export function OverallDashboardPage() {
         {/* Personal Activity Card */}
         <section aria-label="Personal activity" className="panel" style={{ display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 17 }}>
-              <User size={18} color="#0D9488" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 16.5, color: '#181A2C' }}>
+              <span
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  background: 'linear-gradient(145deg, #E0FAF5 0%, #CCFBF1 100%)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#0D9488',
+                }}
+              >
+                <User size={17} />
+              </span>
               Personal Activity
             </div>
             <span className="pill" style={{ background: '#CCFBF1', color: '#0F766E' }}>
@@ -416,25 +568,35 @@ export function OverallDashboardPage() {
             </span>
           </div>
 
-          <ProgressBar completed={personalCompleted} total={personalTotal} color="#0D9488" />
+          <ProgressBar
+            completed={personalCompleted}
+            total={personalTotal}
+            gradient="linear-gradient(90deg, #2DD4BF 0%, #0D9488 100%)"
+          />
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-            <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
-              <div style={{ fontSize: 11, color: '#6A6E85', fontWeight: 600 }}>Private Projects</div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{personalProjects.length}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+            <div className="tb-dash-mini-stat">
+              <div style={{ fontSize: 11, color: '#6C7090', fontWeight: 600 }}>Private Projects</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#181A2C', marginTop: 3 }}>
+                {personalProjects.length}
+              </div>
             </div>
-            <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
-              <div style={{ fontSize: 11, color: '#6A6E85', fontWeight: 600 }}>Private Tasks</div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{personalTotal}</div>
+            <div className="tb-dash-mini-stat">
+              <div style={{ fontSize: 11, color: '#6C7090', fontWeight: 600 }}>Private Tasks</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#181A2C', marginTop: 3 }}>
+                {personalTotal}
+              </div>
             </div>
-            <div style={{ background: '#FAF9F7', borderRadius: 10, padding: 10, border: '1px solid #E7E5DF' }}>
-              <div style={{ fontSize: 11, color: '#6A6E85', fontWeight: 600 }}>Shared With Me</div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{sharedCount}</div>
+            <div className="tb-dash-mini-stat">
+              <div style={{ fontSize: 11, color: '#6C7090', fontWeight: 600 }}>Shared With Me</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#181A2C', marginTop: 3 }}>
+                {sharedCount}
+              </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Link to="/my-space" className="chip" style={{ textDecoration: 'none', fontWeight: 600 }}>
+            <Link to="/my-space" className="chip" style={{ textDecoration: 'none', fontWeight: 600, color: '#4E37D6' }}>
               Open My Space
             </Link>
             <Link to="/personal/tasks" className="chip" style={{ textDecoration: 'none' }}>
@@ -451,27 +613,44 @@ export function OverallDashboardPage() {
       {/* Unified Recent Activity Feed */}
       <section className="panel" style={{ display: 'grid', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <CheckCircle2 size={18} color="#4F46E5" />
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 10,
+                background: 'linear-gradient(145deg, #EFEAFF 0%, #E1D8FF 100%)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#5640E5',
+              }}
+            >
+              <CheckCircle2 size={17} />
+            </span>
+            <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: '#181A2C' }}>
               All Workspace Activity ({activityPaged.total})
             </h2>
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ position: 'relative', minWidth: 210 }}>
-              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6A6E85' }} />
+              <Search
+                size={14}
+                style={{
+                  position: 'absolute',
+                  left: 11,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#747896',
+                }}
+              />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter activity..."
-                style={{
-                  width: '100%',
-                  padding: '7px 10px 7px 30px',
-                  borderRadius: 10,
-                  border: '1px solid #DDDBD3',
-                  fontSize: 13,
-                }}
+                className="tb-auth-input"
+                style={{ padding: '7px 12px 7px 32px', borderRadius: 999, fontSize: 13 }}
               />
             </div>
 
@@ -497,18 +676,21 @@ export function OverallDashboardPage() {
               Personal ({personalTotal})
             </button>
 
-            <select
+            <Select
               aria-label="Filter activity stage"
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value as BoardColumnType | 'ALL')}
-              style={{ padding: '7px 10px', borderRadius: 10, border: '1px solid #DDDBD3', fontSize: 13, background: '#fff' }}
-            >
-              <option value="ALL">All stages</option>
-              <option value="TODO">To Do</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="REVIEW">Review</option>
-              <option value="DONE">Done</option>
-            </select>
+              onChange={(val) => setStageFilter(val as BoardColumnType | 'ALL')}
+              pill
+              size="sm"
+              style={{ minWidth: 128 }}
+              options={[
+                { value: 'ALL', label: 'All stages' },
+                { value: 'TODO', label: 'To Do' },
+                { value: 'IN_PROGRESS', label: 'In Progress' },
+                { value: 'REVIEW', label: 'Review' },
+                { value: 'DONE', label: 'Done' },
+              ]}
+            />
 
             <button
               type="button"
@@ -522,12 +704,12 @@ export function OverallDashboardPage() {
         </div>
 
         {activityPaged.total === 0 ? (
-          <div style={{ padding: '16px 0', color: '#6A6E85', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ padding: '16px 0', color: '#6C7090', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Clock size={16} />
             No tasks match the selected activity filters.
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'grid', gap: 9 }}>
             {activityPaged.items.map((task) => {
               const priority = PRIORITY_CONFIG[task.priority];
               const column = COLUMN_TYPE_CONFIG[task.columnType];
@@ -537,20 +719,8 @@ export function OverallDashboardPage() {
                 <button
                   key={task.id}
                   type="button"
+                  className="tb-dash-task-row"
                   onClick={() => navigate(getTaskBoardPath(task))}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    border: '1px solid #E7E5DF',
-                    background: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    flexWrap: 'wrap',
-                  }}
                 >
                   <div style={{ minWidth: 0, display: 'grid', gap: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -558,19 +728,19 @@ export function OverallDashboardPage() {
                         style={{
                           fontSize: 11,
                           fontWeight: 700,
-                          padding: '2px 8px',
+                          padding: '2px 9px',
                           borderRadius: 999,
-                          background: isPersonal ? '#CCFBF1' : '#EEEDFB',
-                          color: isPersonal ? '#0F766E' : '#3B36C4',
+                          background: isPersonal ? '#CCFBF1' : '#EEEBFF',
+                          color: isPersonal ? '#0F766E' : '#4E37D6',
                         }}
                       >
                         {isPersonal ? 'Personal' : 'Organization'}
                       </span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: '#1B1D2A' }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#181A2C' }}>
                         {task.title}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12, color: '#6A6E85' }}>
+                    <div style={{ fontSize: 12, color: '#6C7090' }}>
                       {task.organizationName} · {task.projectName} · {task.boardName}
                     </div>
                   </div>
@@ -580,7 +750,7 @@ export function OverallDashboardPage() {
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
-                        padding: '3px 8px',
+                        padding: '3px 9px',
                         borderRadius: 999,
                         background: column.bg,
                         color: column.color,
@@ -592,7 +762,7 @@ export function OverallDashboardPage() {
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
-                        padding: '3px 8px',
+                        padding: '3px 9px',
                         borderRadius: 999,
                         background: priority.bg,
                         color: priority.color,
@@ -600,8 +770,10 @@ export function OverallDashboardPage() {
                     >
                       {priority.label}
                     </span>
-                    <span style={{ fontSize: 12, color: overdue ? '#B91C1C' : '#6A6E85', fontWeight: 600 }}>
-                      {task.dueDate ? `Due ${formatShortDate(task.dueDate)}` : `Updated ${formatShortDate(task.updatedAt)}`}
+                    <span style={{ fontSize: 12, color: overdue ? '#DC2626' : '#6C7090', fontWeight: 600 }}>
+                      {task.dueDate
+                        ? `Due ${formatShortDate(task.dueDate)}`
+                        : `Updated ${formatShortDate(task.updatedAt)}`}
                     </span>
                   </div>
                 </button>

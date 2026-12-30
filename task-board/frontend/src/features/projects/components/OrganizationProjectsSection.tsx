@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FolderKanban, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '../../../components/ui/Modal';
 import { Pagination } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { CardGridSkeleton } from '../../../components/ui/Skeleton';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectForm } from '../components/ProjectForm';
 import { useProjectStore } from '../store/project.store';
 import type { CreateProjectInput, Project, ProjectPriority, ProjectStatus } from '../types/project.types';
 import type { WorkspaceType } from '../../organizations/types/organization.types';
+
+const PROJECTS_PAGE_SIZE = 8;
 
 interface OrganizationProjectsSectionProps {
   organizationId: string;
@@ -44,8 +48,8 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
 
   useEffect(() => {
     setSearch('');
-    setQuery({ page: 1, limit: 10, search: undefined, status: undefined, priority: undefined });
-    void fetchProjects(organizationId, { page: 1, limit: 10, search: undefined, status: undefined, priority: undefined }, false, workspaceType);
+    setQuery({ page: 1, limit: PROJECTS_PAGE_SIZE, search: undefined, status: undefined, priority: undefined });
+    void fetchProjects(organizationId, { page: 1, limit: PROJECTS_PAGE_SIZE, search: undefined, status: undefined, priority: undefined }, false, workspaceType);
   }, [organizationId, fetchProjects, setQuery, workspaceType]);
 
   useEffect(() => {
@@ -108,15 +112,25 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
   }
 
   return (
-    <section className="workspace-projects-section" style={{ background: '#fff', border: '1px solid #E7E5E0', borderRadius: 16, padding: 24, display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Projects</h2>
-          <div style={{ fontSize: 13, color: '#6A6E85', marginTop: 4 }}>{totalLabel}</div>
+    <section className="workspace-projects-section tb-projects-panel">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+          <span className="tb-icon-chip" aria-hidden="true">
+            <FolderKanban size={17} />
+          </span>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: '#181A2C' }}>Projects</h2>
+            <div style={{ fontSize: 12.5, color: '#6C7090', marginTop: 2 }}>{totalLabel} · 8 per page</div>
+          </div>
         </div>
         {canManage && (
-          <button className="btn-primary" onClick={() => { clearError(); setShowCreate(true); }} style={{ minHeight: 38, padding: '0 14px' }}>
-            + New project
+          <button
+            className="btn-primary"
+            onClick={() => { clearError(); setShowCreate(true); }}
+            style={{ minHeight: 38, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Plus size={16} />
+            New project
           </button>
         )}
       </div>
@@ -127,36 +141,66 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search projects..."
           aria-label="Search projects"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+          className="tb-control"
         />
-        <select
+        <Select
           value={query.status ?? 'All'}
-          onChange={(e) => onStatusChange(e.target.value as ProjectStatus | 'All')}
+          onChange={(val) => onStatusChange(val as ProjectStatus | 'All')}
           aria-label="Filter by status"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-        >
-          {statusOptions.map((opt) => <option key={opt} value={opt}>{opt === 'All' ? 'All statuses' : opt}</option>)}
-        </select>
-        <select
+          fullWidth
+          options={statusOptions.map((opt) => ({
+            value: opt,
+            label: opt === 'All' ? 'All statuses' : opt,
+          }))}
+        />
+        <Select
           value={query.priority ?? 'All'}
-          onChange={(e) => onPriorityChange(e.target.value as ProjectPriority | 'All')}
+          onChange={(val) => onPriorityChange(val as ProjectPriority | 'All')}
           aria-label="Filter by priority"
-          style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: '#fff' }}
-        >
-          {priorityOptions.map((opt) => <option key={opt} value={opt}>{opt === 'All' ? 'All priorities' : opt}</option>)}
-        </select>
+          fullWidth
+          options={priorityOptions.map((opt) => ({
+            value: opt,
+            label: opt === 'All' ? 'All priorities' : opt,
+          }))}
+        />
       </div>
 
       {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
 
       {loading ? (
-        <CardGridSkeleton count={6} label="Loading projects" />
+        <CardGridSkeleton count={8} label="Loading projects" />
       ) : projects.length === 0 ? (
-        <div style={{ padding: '24px 0', color: '#6A6E85', fontSize: 14, border: '1px dashed #DDDBD3', borderRadius: 12, textAlign: 'center' }}>
-          No projects found.
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            padding: '28px 16px',
+            color: '#6C7090',
+            fontSize: 14,
+            border: '1.5px dashed #DCD7EE',
+            borderRadius: 16,
+            background: '#FCFBFF',
+            textAlign: 'center',
+          }}
+        >
+          <span>No projects found.</span>
+          {canManage && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => { clearError(); setShowCreate(true); }}
+              style={{ minHeight: 36, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={15} /> Create your first project
+            </button>
+          )}
         </div>
       ) : (
-        <div className="workspace-project-grid">
+        <div className="workspace-project-grid tb-projects-grid">
           {projects.map((project) => (
             <ProjectCard
               key={project.id}
@@ -166,19 +210,33 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
               onDelete={(p) => { clearError(); setPendingDelete(p); }}
             />
           ))}
+          {canManage && projects.length < PROJECTS_PAGE_SIZE && (
+            <button
+              type="button"
+              className="tb-project-ghost-card"
+              onClick={() => { clearError(); setShowCreate(true); }}
+            >
+              <span className="tb-icon-chip" aria-hidden="true">
+                <Plus size={18} />
+              </span>
+              <span>New project</span>
+            </button>
+          )}
         </div>
       )}
 
       {pagination && (
-        <Pagination
-          showWhenSinglePage
-          page={pagination.page}
-          totalPages={pagination.totalPages}
-          total={pagination.total}
-          pageSize={pagination.limit}
-          disabled={loading}
-          onPageChange={onPageChange}
-        />
+        <div className="tb-projects-footer">
+          <Pagination
+            showWhenSinglePage
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            pageSize={pagination.limit}
+            disabled={loading}
+            onPageChange={onPageChange}
+          />
+        </div>
       )}
 
       <Modal open={showCreate} title="Create project" onClose={() => { if (!creating) setShowCreate(false); }}>
@@ -204,8 +262,8 @@ export function OrganizationProjectsSection({ organizationId, canManage, workspa
 
       <Modal open={!!pendingDelete} title="Delete project" onClose={() => { if (!deleting) setPendingDelete(null); }}>
         <div style={{ display: 'grid', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 14, color: '#4A4E63', lineHeight: 1.5 }}>
-            Delete <strong style={{ color: '#1B1D2A' }}>{pendingDelete?.name}</strong>? This action cannot be undone.
+          <p style={{ margin: 0, fontSize: 14, color: '#4A4E6C', lineHeight: 1.5 }}>
+            Delete <strong style={{ color: '#181A2C' }}>{pendingDelete?.name}</strong>? This action cannot be undone.
           </p>
           {error && <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

@@ -23,7 +23,7 @@ const inputStyle: React.CSSProperties = {
   boxSizing: 'border-box',
   padding: 12,
   borderRadius: 12,
-  border: '1px solid #D9D7D1',
+  border: '1px solid #DAD4EE',
   fontSize: 15,
 };
 
@@ -165,12 +165,12 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div style={{ background: '#F6F5F2', minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
-      <div style={{ width: '100%', maxWidth: 460, background: '#fff', borderRadius: 24, padding: 32, boxShadow: '0 1px 2px rgba(27,29,42,.04)' }}>
+    <div className="tb-auth-page">
+      <div className="tb-auth-card">
         <button
           type="button"
           onClick={backToSignIn}
-          style={{ background: 'none', border: 0, color: '#4F46E5', cursor: 'pointer', padding: 0, marginBottom: 20, fontWeight: 600 }}
+          style={{ background: 'none', border: 0, color: '#5E4AE8', cursor: 'pointer', padding: 0, marginBottom: 20, fontWeight: 600 }}
         >
           ← Back to sign in
         </button>
@@ -180,7 +180,7 @@ export function ForgotPasswordPage() {
             <h1 style={{ margin: '0 0 8px', fontSize: 34, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
               Forgot password?
             </h1>
-            <p style={{ margin: '0 0 24px', color: '#4A4E63', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 24px', color: '#4A4E6C', lineHeight: 1.5 }}>
               Enter your account email and we&apos;ll send you a 6-digit code to reset your password.
             </p>
             <form onSubmit={handleRequestOtp} style={{ display: 'grid', gap: 14 }}>
@@ -225,7 +225,7 @@ export function ForgotPasswordPage() {
             <h1 style={{ margin: '0 0 8px', fontSize: 34, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
               Enter reset code
             </h1>
-            <p style={{ margin: '0 0 24px', color: '#4A4E63', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 24px', color: '#4A4E6C', lineHeight: 1.5 }}>
               We sent a 6-digit code to <strong>{email}</strong> if an account matches. It expires in 10 minutes.
             </p>
             <form onSubmit={handleVerifyOtp} style={{ display: 'grid', gap: 14 }}>
@@ -275,7 +275,7 @@ export function ForgotPasswordPage() {
                   style={{
                     background: 'none',
                     border: 0,
-                    color: cooldown > 0 ? '#6B7280' : '#4F46E5',
+                    color: cooldown > 0 ? '#6B7280' : '#5E4AE8',
                     cursor: loading || cooldown > 0 ? 'not-allowed' : 'pointer',
                     padding: 0,
                     fontSize: 14,
@@ -297,7 +297,7 @@ export function ForgotPasswordPage() {
                   style={{
                     background: 'none',
                     border: 0,
-                    color: '#4A4E63',
+                    color: '#4A4E6C',
                     cursor: 'pointer',
                     padding: 0,
                     fontSize: 14,
@@ -316,7 +316,7 @@ export function ForgotPasswordPage() {
             <h1 style={{ margin: '0 0 8px', fontSize: 34, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
               Set new password
             </h1>
-            <p style={{ margin: '0 0 24px', color: '#4A4E63', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 24px', color: '#4A4E6C', lineHeight: 1.5 }}>
               Choose a new password with at least 8 characters for <strong>{email}</strong>.
             </p>
             <form onSubmit={handleResetPassword} style={{ display: 'grid', gap: 14 }}>
@@ -434,7 +434,7 @@ export function ForgotPasswordPage() {
             <h1 style={{ margin: 0, fontSize: 32, lineHeight: 1.1, letterSpacing: '-0.03em' }}>
               Password updated
             </h1>
-            <p style={{ margin: 0, color: '#4A4E63', lineHeight: 1.5 }}>
+            <p style={{ margin: 0, color: '#4A4E6C', lineHeight: 1.5 }}>
               Your password has been reset successfully. For your security, existing sessions have been signed out.
             </p>
             <button

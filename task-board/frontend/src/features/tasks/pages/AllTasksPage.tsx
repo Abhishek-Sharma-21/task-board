@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { AllTasksSkeleton } from '../../../components/ui/Skeleton';
 import { runSummarySwr } from '../../../lib/swr-cache';
 import { useAuthStore } from '../../auth/store/auth.store';
@@ -40,7 +41,7 @@ const DASHBOARD_CARD_PAGE_SIZE = 6;
 const DASHBOARD_TASK_PAGE_SIZE = 10;
 
 const ORG_ROLE_STYLES: Record<DashboardOrganizationItem['role'], { bg: string; color: string }> = {
-  Owner: { bg: '#EEEDFB', color: '#3B36C4' },
+  Owner: { bg: '#EEEBFF', color: '#4D38D6' },
   Admin: { bg: '#DBEAFE', color: '#1D4ED8' },
   Member: { bg: '#F3F4F6', color: '#4B5563' },
 };
@@ -79,7 +80,7 @@ function SectionHeader({
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#1B1D2A' }}>{title}</h2>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#181A2C' }}>{title}</h2>
         <span className="pill">{count}</span>
         {subtitle && <span className="muted">{subtitle}</span>}
       </div>
@@ -336,9 +337,9 @@ export function AllTasksPage() {
       label: 'Organizations Joined',
       value: scopedOrgs.length,
       meta: `${summary.ownedOrAdminOrgs} managed by you`,
-      accent: '#4F46E5',
-      bg: '#EEEDFB',
-      icon: <Building2 size={18} color="#4F46E5" />,
+      accent: '#5E4AE8',
+      bg: '#EEEBFF',
+      icon: <Building2 size={18} color="#5E4AE8" />,
     },
     {
       key: 'PROJECTS',
@@ -376,29 +377,18 @@ export function AllTasksPage() {
   function renderBoardCard(board: DashboardBoardItem) {
     const pct = board.taskCount > 0 ? Math.round((board.doneCount / board.taskCount) * 100) : 0;
     return (
-      <div
-        key={board.id}
-        style={{
-          background: '#fff',
-          border: '1px solid #E7E5DF',
-          borderRadius: 14,
-          padding: 16,
-          display: 'grid',
-          gap: 10,
-          boxShadow: '0 1px 2px rgba(27,29,42,.04)',
-        }}
-      >
+      <div key={board.id} className="tb-project-card" style={{ padding: 16, gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: '#6A6E85', marginBottom: 3, wordBreak: 'break-word' }}>
+            <div style={{ fontSize: 12, color: '#6C7090', marginBottom: 3, wordBreak: 'break-word' }}>
               {board.organizationName} / {board.projectName}
             </div>
-            <div style={{ fontWeight: 700, fontSize: 15, color: '#1B1D2A', wordBreak: 'break-word' }}>
+            <div style={{ fontWeight: 700, fontSize: 15, color: '#181A2C', wordBreak: 'break-word' }}>
               {board.name}
             </div>
           </div>
           {board.isDefault && (
-            <span className="pill" style={{ background: '#EEEDFB', color: '#3B36C4' }}>
+            <span className="pill" style={{ background: '#EEEBFF', color: '#4D38D6' }}>
               Default
             </span>
           )}
@@ -414,7 +404,7 @@ export function AllTasksPage() {
           <div className="bar">
             <div style={{ width: `${pct}%` }} />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6A6E85' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6C7090' }}>
             <span>
               {board.doneCount}/{board.taskCount} tasks done
             </span>
@@ -437,17 +427,19 @@ export function AllTasksPage() {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 20, maxWidth: 1200 }}>
+    <div style={{ display: 'grid', gap: 18, maxWidth: 1360 }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+      <div className="tb-dash-hero" style={{ padding: '18px 22px', alignItems: 'center' }}>
         <div>
-          <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-            Workspace Dashboard
-          </div>
-          <h1 className="title">Dashboard</h1>
-          <div className="muted" style={{ marginTop: 4 }}>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '3px 10px', marginBottom: 8 }}>
+            Workspace Overview
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em' }}>
+            Overview
+          </h1>
+          <div className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>
             {user ? `Welcome back, ${user.name}. ` : ''}
-            Overview of your joined organizations, projects, boards, and tasks.
+            Your joined organizations, projects, boards, and tasks in one place.
           </div>
         </div>
 
@@ -455,43 +447,32 @@ export function AllTasksPage() {
           <div style={{ position: 'relative', minWidth: 230 }}>
             <Search
               size={15}
-              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6A6E85' }}
+              style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#6C7090' }}
             />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search orgs, projects, boards, tasks..."
-              style={{
-                width: '100%',
-                padding: '8px 10px 8px 32px',
-                borderRadius: 10,
-                border: '1px solid #DDDBD3',
-                background: '#fff',
-                fontSize: 13,
-              }}
+              className="tb-control"
+              style={{ padding: '8px 12px 8px 34px', fontSize: 13, borderRadius: 999 }}
             />
           </div>
 
-          <select
+          <Select
             aria-label="Filter by organization"
             value={orgFilter}
-            onChange={(e) => setOrgFilter(e.target.value)}
-            style={{
-              padding: '8px 10px',
-              borderRadius: 10,
-              border: '1px solid #DDDBD3',
-              background: '#fff',
-              fontSize: 13,
-              minHeight: 36,
-            }}
-          >
-            <option value="ALL">All organizations</option>
-            {(orgOptions.length > 0 ? orgOptions : overview.organizations).map((org) => (
-              <option key={org.id} value={org.id}>
-                {org.name}
-              </option>
-            ))}
-          </select>
+            onChange={setOrgFilter}
+            pill
+            menuMinWidth={190}
+            style={{ minWidth: 168 }}
+            options={[
+              { value: 'ALL', label: 'All organizations' },
+              ...(orgOptions.length > 0 ? orgOptions : overview.organizations).map((org) => ({
+                value: org.id,
+                label: org.name,
+              })),
+            ]}
+          />
         </div>
       </div>
 
@@ -509,40 +490,39 @@ export function AllTasksPage() {
             <button
               key={card.key}
               type="button"
+              className="tb-dash-kpi"
               onClick={() => setSection((prev) => (prev === card.key ? 'ALL' : card.key))}
               style={{
                 textAlign: 'left',
-                background: '#fff',
-                border: isSelected ? `1.5px solid ${card.accent}` : '1px solid #E7E5DF',
-                borderRadius: 14,
-                padding: '16px 18px',
-                display: 'grid',
-                gap: 8,
-                boxShadow: '0 1px 2px rgba(27,29,42,.04)',
+                cursor: 'pointer',
+                border: isSelected ? `1.5px solid ${card.accent}` : undefined,
+                boxShadow: isSelected ? '0 12px 28px rgba(94, 74, 232, 0.16)' : undefined,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>{card.label}</span>
-                <span
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 9,
-                    background: card.bg,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {card.icon}
-                </span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#6C7090' }}>{card.label}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, color: '#181A2C', lineHeight: 1.15, marginTop: 4, letterSpacing: '-0.03em' }}>
+                  {card.value}
+                </div>
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                  {card.meta}
+                </div>
               </div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: '#1B1D2A', lineHeight: 1.1 }}>
-                {card.value}
-              </div>
-              <div className="muted" style={{ fontSize: 12 }}>
-                {card.meta}
-              </div>
+              <span
+                style={{
+                  width: 42,
+                  height: 42,
+                  flex: 'none',
+                  borderRadius: 13,
+                  background: card.bg,
+                  boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.8)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {card.icon}
+              </span>
             </button>
           );
         })}
@@ -610,21 +590,31 @@ export function AllTasksPage() {
                   {pagedOrgs.items.map((org) => {
                     const roleStyle = ORG_ROLE_STYLES[org.role];
                     return (
-                      <div
-                        key={org.id}
-                        style={{
-                          background: '#fff',
-                          border: '1px solid #E7E5DF',
-                          borderRadius: 14,
-                          padding: 16,
-                          display: 'grid',
-                          gap: 10,
-                          boxShadow: '0 1px 2px rgba(27,29,42,.04)',
-                        }}
-                      >
+                      <div key={org.id} className="tb-project-card" style={{ padding: 16, gap: 10 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                          <div style={{ fontWeight: 700, fontSize: 16, color: '#1B1D2A', wordBreak: 'break-word' }}>
-                            {org.name}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <span
+                              style={{
+                                width: 34,
+                                height: 34,
+                                flex: 'none',
+                                borderRadius: 10,
+                                background: 'linear-gradient(145deg, #8B7BFF 0%, #5B46E8 100%)',
+                                color: '#fff',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxShadow: '0 4px 10px rgba(91, 70, 232, 0.22)',
+                              }}
+                              aria-hidden="true"
+                            >
+                              {org.name.slice(0, 2).toUpperCase()}
+                            </span>
+                            <div style={{ fontWeight: 700, fontSize: 15.5, color: '#181A2C', wordBreak: 'break-word' }}>
+                              {org.name}
+                            </div>
                           </div>
                           <span className="pill" style={{ background: roleStyle.bg, color: roleStyle.color }}>
                             {org.role}
@@ -633,7 +623,7 @@ export function AllTasksPage() {
                         <div className="muted" style={{ fontSize: 13, minHeight: 34, lineHeight: 1.45 }}>
                           {org.description || 'No description'}
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#6A6E85', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#6C7090', flexWrap: 'wrap', gap: 8 }}>
                           <span>
                             {org.projectCount} projects · {org.boardCount} boards · {org.taskCount} tasks
                           </span>
@@ -690,23 +680,12 @@ export function AllTasksPage() {
                     const pPriority = PRIORITY_CONFIG[project.priority] ?? PRIORITY_CONFIG.Medium;
                     const dueLabel = formatShortDate(project.dueDate);
                     return (
-                      <div
-                        key={project.id}
-                        style={{
-                          background: '#fff',
-                          border: '1px solid #E7E5DF',
-                          borderRadius: 14,
-                          padding: 16,
-                          display: 'grid',
-                          gap: 10,
-                          boxShadow: '0 1px 2px rgba(27,29,42,.04)',
-                        }}
-                      >
+                      <div key={project.id} className="tb-project-card" style={{ padding: 16, gap: 10 }}>
                         <div>
-                          <div style={{ fontSize: 12, color: '#6A6E85', marginBottom: 3 }}>
+                          <div style={{ fontSize: 12, color: '#6C7090', marginBottom: 3 }}>
                             {project.organizationName}
                           </div>
-                          <div style={{ fontWeight: 700, fontSize: 16, color: '#1B1D2A', wordBreak: 'break-word' }}>
+                          <div style={{ fontWeight: 700, fontSize: 16, color: '#181A2C', wordBreak: 'break-word' }}>
                             {project.name}
                           </div>
                         </div>
@@ -729,7 +708,7 @@ export function AllTasksPage() {
                           {project.description || 'No description'}
                         </div>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#6A6E85' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#6C7090' }}>
                           <span>
                             {project.boardCount} boards · {project.taskCount} tasks
                           </span>
@@ -804,43 +783,38 @@ export function AllTasksPage() {
               />
 
               {/* Task-specific Filters */}
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  padding: '10px 14px',
-                  background: '#fff',
-                  border: '1px solid #E7E5DF',
-                  borderRadius: 12,
-                }}
-              >
-                <select
+              <div className="tb-section-strip" style={{ padding: '10px 14px', justifyContent: 'flex-start' }}>
+                <Select
                   aria-label="Filter by priority"
                   value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'ALL')}
-                  style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #DDDBD3', background: '#fff', fontSize: 13 }}
-                >
-                  <option value="ALL">All priorities</option>
-                  <option value="Urgent">Urgent</option>
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
-                </select>
+                  onChange={(val) => setPriorityFilter(val as TaskPriority | 'ALL')}
+                  pill
+                  size="sm"
+                  style={{ minWidth: 132 }}
+                  options={[
+                    { value: 'ALL', label: 'All priorities' },
+                    { value: 'Urgent', label: 'Urgent' },
+                    { value: 'High', label: 'High' },
+                    { value: 'Medium', label: 'Medium' },
+                    { value: 'Low', label: 'Low' },
+                  ]}
+                />
 
-                <select
+                <Select
                   aria-label="Filter by status"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as BoardColumnType | 'ALL')}
-                  style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #DDDBD3', background: '#fff', fontSize: 13 }}
-                >
-                  <option value="ALL">All statuses</option>
-                  <option value="TODO">To Do</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="REVIEW">Review</option>
-                  <option value="DONE">Done</option>
-                </select>
+                  onChange={(val) => setStatusFilter(val as BoardColumnType | 'ALL')}
+                  pill
+                  size="sm"
+                  style={{ minWidth: 132 }}
+                  options={[
+                    { value: 'ALL', label: 'All statuses' },
+                    { value: 'TODO', label: 'To Do' },
+                    { value: 'IN_PROGRESS', label: 'In Progress' },
+                    { value: 'REVIEW', label: 'Review' },
+                    { value: 'DONE', label: 'Done' },
+                  ]}
+                />
 
                 <button
                   type="button"
@@ -863,7 +837,7 @@ export function AllTasksPage() {
 
               {filteredTasks.length === 0 ? (
                 <div className="empty" style={{ textAlign: 'center', padding: '36px 24px' }}>
-                  <div style={{ fontWeight: 600, fontSize: 16, color: '#1B1D2A', marginBottom: 6 }}>
+                  <div style={{ fontWeight: 600, fontSize: 16, color: '#181A2C', marginBottom: 6 }}>
                     No tasks found
                   </div>
                   <div className="muted">
@@ -886,12 +860,12 @@ export function AllTasksPage() {
                         className="list-item"
                         style={{
                           flexWrap: 'wrap',
-                          borderColor: overdue ? '#FECACA' : '#E7E5DF',
+                          borderColor: overdue ? '#FECACA' : '#E6E2F5',
                         }}
                       >
                         <div style={{ flex: '1 1 280px', minWidth: 0, display: 'grid', gap: 5 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 600, fontSize: 14, color: '#1B1D2A' }}>
+                            <span style={{ fontWeight: 600, fontSize: 14, color: '#181A2C' }}>
                               {task.title}
                             </span>
                             <span className="t" style={{ background: pMeta.bg, color: pMeta.color }}>
@@ -947,7 +921,7 @@ export function AllTasksPage() {
                                 gap: 4,
                                 fontSize: 12,
                                 fontWeight: overdue ? 600 : 500,
-                                color: overdue ? '#DC2626' : '#6A6E85',
+                                color: overdue ? '#DC2626' : '#6C7090',
                               }}
                             >
                               <Calendar size={13} /> {dueLabel}

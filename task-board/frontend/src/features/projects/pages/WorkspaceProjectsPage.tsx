@@ -33,11 +33,11 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
         <div
           style={{
             background: '#fff',
-            border: '1px solid #E7E5DF',
+            border: '1px solid #E6E2F5',
             borderRadius: 16,
             padding: 24,
             maxWidth: 640,
-            color: '#6A6E85',
+            color: '#6C7090',
             fontSize: 14,
           }}
         >
@@ -47,14 +47,18 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
     }
 
     return (
-      <div className="workspace-projects-page" style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
-        <div>
-          <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-            Personal Workspace
-          </div>
-          <h1 className="title">Personal Projects</h1>
-          <div className="muted" style={{ marginTop: 4 }}>
-            Private projects inside {personalWorkspace.name}. You can invite specific collaborators inside any project&apos;s Members tab.
+      <div className="workspace-projects-page tb-projects-shell">
+        <div className="tb-dash-hero" style={{ padding: '16px 22px' }}>
+          <div>
+            <span className="landing-pill" style={{ fontSize: 11, padding: '3px 10px', marginBottom: 8 }}>
+              Personal Workspace
+            </span>
+            <h1 className="title" style={{ margin: 0, fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em' }}>
+              Personal Projects
+            </h1>
+            <div className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>
+              Private projects inside {personalWorkspace.name}. You can invite specific collaborators inside any project&apos;s Members tab.
+            </div>
           </div>
         </div>
         <OrganizationProjectsSection organizationId={personalWorkspace.id} canManage workspaceType="PERSONAL" />
@@ -74,7 +78,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
       <div
         style={{
           background: '#fff',
-          border: '1px solid #E7E5DF',
+          border: '1px solid #E6E2F5',
           borderRadius: 16,
           padding: 24,
           maxWidth: 640,
@@ -83,7 +87,7 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
         }}
       >
         <h1 className="title" style={{ fontSize: 22 }}>No organization selected</h1>
-        <p style={{ margin: 0, color: '#4A4E63', fontSize: 14 }}>
+        <p style={{ margin: 0, color: '#4A4E6C', fontSize: 14 }}>
           Join an organization from Invitations or create a new organization from the sidebar to collaborate on team projects.
         </p>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -101,14 +105,18 @@ export function WorkspaceProjectsPage({ scope }: WorkspaceProjectsPageProps) {
   const canManage = activeMembership.role === 'Owner' || activeMembership.role === 'Admin';
 
   return (
-    <div className="workspace-projects-page" style={{ display: 'grid', gap: 18, maxWidth: 1200 }}>
-      <div>
-        <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-          {activeMembership.organization.name}
-        </div>
-        <h1 className="title">Organization Projects</h1>
-        <div className="muted" style={{ marginTop: 4 }}>
-          Shared team projects in {activeMembership.organization.name}.
+    <div className="workspace-projects-page tb-projects-shell">
+      <div className="tb-dash-hero" style={{ padding: '16px 22px' }}>
+        <div>
+          <span className="landing-pill" style={{ fontSize: 11, padding: '3px 10px', marginBottom: 8 }}>
+            {activeMembership.organization.name}
+          </span>
+          <h1 className="title" style={{ margin: 0, fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em' }}>
+            Organization Projects
+          </h1>
+          <div className="muted" style={{ marginTop: 4, fontSize: 13.5 }}>
+            Shared team projects in {activeMembership.organization.name}.
+          </div>
         </div>
       </div>
       <OrganizationProjectsSection

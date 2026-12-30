@@ -23,7 +23,7 @@ export const COLUMN_TYPE_CONFIG: Record<
 };
 
 export const COLOR_SWATCHES = [
-  '#4F46E5',
+  '#5E4AE8',
   '#3B82F6',
   '#0EA5E9',
   '#10B981',
@@ -34,7 +34,7 @@ export const COLOR_SWATCHES = [
 ];
 
 const AVATAR_COLORS = [
-  '#4F46E5',
+  '#5E4AE8',
   '#0284C7',
   '#059669',
   '#D97706',

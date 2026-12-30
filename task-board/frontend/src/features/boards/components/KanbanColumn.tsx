@@ -96,8 +96,8 @@ export function KanbanColumn({
         border: overWip
           ? '1px solid #FCA5A5'
           : isOver
-            ? '1.5px solid #4F46E5'
-            : '1px solid #E7E5DF',
+            ? '1.5px solid #5E4AE8'
+            : '1px solid #E6E2F5',
         background: isOver ? '#EAE7F8' : undefined,
         transition: 'border-color 0.15s ease, background-color 0.15s ease',
       }}
@@ -120,7 +120,7 @@ export function KanbanColumn({
             style={{
               fontWeight: 700,
               fontSize: 14,
-              color: '#1B1D2A',
+              color: '#181A2C',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -131,8 +131,8 @@ export function KanbanColumn({
           <span
             style={{
               background: overWip ? '#FEE2E2' : '#fff',
-              color: overWip ? '#B91C1C' : '#4A4E63',
-              border: overWip ? '1px solid #FCA5A5' : '1px solid #E7E5DF',
+              color: overWip ? '#B91C1C' : '#4A4E6C',
+              border: overWip ? '1px solid #FCA5A5' : '1px solid #E6E2F5',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 3,
@@ -175,12 +175,13 @@ export function KanbanColumn({
           {tasks.length === 0 ? (
             <div
               style={{
-                border: '1px dashed #D6D3CB',
-                borderRadius: 12,
-                padding: '22px 12px',
+                border: '1.5px dashed #C9C2E6',
+                borderRadius: 14,
+                padding: '26px 12px',
                 textAlign: 'center',
-                color: '#8C8F9F',
-                fontSize: 12,
+                color: '#747896',
+                fontSize: 12.5,
+                background: 'rgba(255, 255, 255, 0.45)',
               }}
             >
               Drop tasks here or add one below

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, GitBranch, Link2, Plus, Tag, Trash2, Users, X } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
+import { Select } from '../../../components/ui/Select';
 import type { BoardColumn } from '../../boards/types/board.types';
 import type { ProjectMember } from '../../projects/types/project.types';
 import { useTaskStore } from '../store/tasks.store';
@@ -400,31 +401,31 @@ export function TaskDetailModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="field" style={{ marginBottom: 0 }}>
               <label htmlFor="detail-col">Column</label>
-              <select
+              <Select
                 id="detail-col"
+                aria-label="Column"
                 value={boardColumnId}
-                onChange={(e) => setBoardColumnId(e.target.value)}
-              >
-                {columns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setBoardColumnId}
+                fullWidth
+                options={columns.map((c) => ({ value: c.id, label: c.name }))}
+              />
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label htmlFor="detail-priority">Priority</label>
-              <select
+              <Select
                 id="detail-priority"
+                aria-label="Priority"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-              >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
-              </select>
+                onChange={(val) => setPriority(val as TaskPriority)}
+                fullWidth
+                options={[
+                  { value: 'Low', label: 'Low' },
+                  { value: 'Medium', label: 'Medium' },
+                  { value: 'High', label: 'High' },
+                  { value: 'Urgent', label: 'Urgent' },
+                ]}
+              />
             </div>
           </div>
 
@@ -480,31 +481,24 @@ export function TaskDetailModal({
         </div>
 
         {/* Assignees */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 10 }}>
+        <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>
               <Users size={14} /> Assignees
             </span>
             {unassignedMembers.length > 0 ? (
-              <select
+              <Select
                 aria-label="Add assignee"
                 value=""
-                onChange={(e) => handleAddAssignee(e.target.value)}
-                style={{
-                  border: '1px solid #DDDBD3',
-                  borderRadius: 8,
-                  padding: '5px 10px',
-                  fontSize: 12,
-                  background: '#fff',
-                }}
-              >
-                <option value="">+ Assign member…</option>
-                {unassignedMembers.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.user.name} ({m.role})
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => { if (val) handleAddAssignee(val); }}
+                placeholder="+ Assign member…"
+                size="sm"
+                menuMinWidth={210}
+                options={unassignedMembers.map((m) => ({
+                  value: m.userId,
+                  label: `${m.user.name} (${m.role})`,
+                }))}
+              />
             ) : (
               <span className="muted" style={{ fontSize: 12 }}>
                 {members.length === 0 ? 'No project members available' : 'All project members assigned'}
@@ -524,8 +518,8 @@ export function TaskDetailModal({
                     gap: 6,
                     padding: '4px 10px',
                     borderRadius: 999,
-                    background: '#F6F5F2',
-                    border: '1px solid #E7E5DF',
+                    background: '#F6F5FC',
+                    border: '1px solid #E6E2F5',
                     fontSize: 12,
                     fontWeight: 500,
                   }}
@@ -551,7 +545,7 @@ export function TaskDetailModal({
                     type="button"
                     aria-label={`Unassign ${assignee.name}`}
                     onClick={() => handleRemoveAssignee(assignee.id)}
-                    style={{ border: 0, background: 'none', color: '#6A6E85', padding: 0, display: 'inline-flex' }}
+                    style={{ border: 0, background: 'none', color: '#6C7090', padding: 0, display: 'inline-flex' }}
                   >
                     <X size={13} />
                   </button>
@@ -562,8 +556,8 @@ export function TaskDetailModal({
         </div>
 
         {/* Labels */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 8 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
+        <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'grid', gap: 8 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>
             <Tag size={14} /> Labels
           </span>
           {displayedLabels.length === 0 ? (
@@ -584,9 +578,9 @@ export function TaskDetailModal({
                       fontWeight: 600,
                       padding: '4px 10px',
                       borderRadius: 999,
-                      border: `1px solid ${active ? label.color : '#DDDBD3'}`,
+                      border: `1px solid ${active ? label.color : '#DCD7EE'}`,
                       background: active ? `${label.color}24` : '#fff',
-                      color: active ? label.color : '#4A4E63',
+                      color: active ? label.color : '#4A4E6C',
                     }}
                   >
                     {active ? '✓ ' : ''}
@@ -617,7 +611,7 @@ export function TaskDetailModal({
               maxLength={50}
               style={{
                 flex: 1,
-                border: '1px solid #DDDBD3',
+                border: '1px solid #DCD7EE',
                 borderRadius: 8,
                 padding: '6px 10px',
                 fontSize: 13,
@@ -636,33 +630,26 @@ export function TaskDetailModal({
         </div>
 
         {/* Dependencies */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 8 }}>
+        <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>
               <Link2 size={14} /> Dependencies ({draftDependencyIds.length})
             </span>
             {availableDependencies.length > 0 ? (
               <div style={{ display: 'flex', gap: 6 }}>
-                <select
+                <Select
                   aria-label="Select blocking task"
                   value={selectedDependencyId}
-                  onChange={(e) => setSelectedDependencyId(e.target.value)}
-                  style={{
-                    border: '1px solid #DDDBD3',
-                    borderRadius: 8,
-                    padding: '5px 8px',
-                    fontSize: 12,
-                    maxWidth: 210,
-                    background: '#fff',
-                  }}
-                >
-                  <option value="">Blocked by task…</option>
-                  {availableDependencies.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedDependencyId}
+                  placeholder="Blocked by task…"
+                  size="sm"
+                  style={{ maxWidth: 210 }}
+                  menuMinWidth={220}
+                  options={availableDependencies.map((t) => ({
+                    value: t.id,
+                    label: t.title,
+                  }))}
+                />
                 <button
                   type="button"
                   className="btn-ghost"
@@ -694,7 +681,7 @@ export function TaskDetailModal({
                       justifyContent: 'space-between',
                       padding: '6px 10px',
                       borderRadius: 8,
-                      background: '#F6F5F2',
+                      background: '#F6F5FC',
                       fontSize: 12,
                     }}
                   >
@@ -716,8 +703,8 @@ export function TaskDetailModal({
         </div>
 
         {/* Subtasks */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'grid', gap: 8 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E63' }}>
+        <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'grid', gap: 8 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#4A4E6C' }}>
             <GitBranch size={14} /> Subtasks ({task.subtasks.length + pendingSubtasks.length})
           </span>
           {(task.subtasks.length > 0 || pendingSubtasks.length > 0) && (
@@ -730,7 +717,7 @@ export function TaskDetailModal({
                   style={{
                     padding: '6px 10px',
                     borderRadius: 8,
-                    border: '1px solid #E7E5DF',
+                    border: '1px solid #E6E2F5',
                     background: '#fff',
                     fontSize: 13,
                     display: 'flex',
@@ -766,7 +753,7 @@ export function TaskDetailModal({
                       type="button"
                       aria-label={`Remove pending subtask ${sub.title}`}
                       onClick={() => handleRemovePendingSubtask(sub.tempId)}
-                      style={{ border: 0, background: 'none', color: '#6A6E85', padding: 0, display: 'inline-flex' }}
+                      style={{ border: 0, background: 'none', color: '#6C7090', padding: 0, display: 'inline-flex' }}
                     >
                       <X size={13} />
                     </button>
@@ -788,7 +775,7 @@ export function TaskDetailModal({
               placeholder="Add a subtask..."
               style={{
                 flex: 1,
-                border: '1px solid #DDDBD3',
+                border: '1px solid #DCD7EE',
                 borderRadius: 8,
                 padding: '7px 10px',
                 fontSize: 13,
@@ -807,7 +794,7 @@ export function TaskDetailModal({
         </div>
 
         {/* Footer actions */}
-        <div style={{ borderTop: '1px solid #E7E5DF', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {!confirmDelete ? (
             <button
               type="button"

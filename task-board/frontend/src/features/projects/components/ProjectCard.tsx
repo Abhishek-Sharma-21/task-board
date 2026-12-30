@@ -44,53 +44,55 @@ export function ProjectCard({ project, canManage, onEdit, onDelete }: ProjectCar
   const projectRoute = getProjectRoute(project);
 
   return (
-    <article
-      style={{
-        background: '#fff',
-        border: '1px solid #E7E5E0',
-        borderRadius: 14,
-        padding: 18,
-        display: 'grid',
-        gap: 12,
-        boxShadow: '0 1px 2px rgba(27,29,42,.04)',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+    <article className="tb-project-card" style={{ padding: 16, gap: 10, minHeight: 188 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <button
           type="button"
           onClick={() => navigate(projectRoute)}
-          style={{ minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+          style={{ width: '100%', minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
         >
-          <h3 style={{ margin: 0, fontSize: 17, lineHeight: 1.3, color: '#1B1D2A', wordBreak: 'break-word' }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: '#181A2C', wordBreak: 'break-word' }}>
             {project.name}
           </h3>
-          <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5, color: '#4A4E63', minHeight: 42 }}>
+          <p
+            style={{
+              margin: '5px 0 0',
+              fontSize: 13,
+              lineHeight: 1.45,
+              color: '#4A4E6C',
+              minHeight: 38,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
             {project.description || 'No description'}
           </p>
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: status.bg, color: status.color }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11.5, fontWeight: 600, padding: '3px 9px', borderRadius: 999, background: status.bg, color: status.color }}>
           {project.status}
         </span>
-        <span style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: priority.bg, color: priority.color }}>
+        <span style={{ fontSize: 11.5, fontWeight: 600, padding: '3px 9px', borderRadius: 999, background: priority.bg, color: priority.color }}>
           {project.priority}
         </span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 13, color: '#4A4E63' }}>
-        <div><span style={{ fontWeight: 600 }}>Start:</span> {formatDate(project.startDate)}</div>
-        <div><span style={{ fontWeight: 600 }}>Due:</span> {formatDate(project.dueDate)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12, color: '#6C7090' }}>
+        <div><span style={{ fontWeight: 600, color: '#4A4E6C' }}>Start:</span> {formatDate(project.startDate)}</div>
+        <div><span style={{ fontWeight: 600, color: '#4A4E6C' }}>Due:</span> {formatDate(project.dueDate)}</div>
       </div>
 
       {canManage && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
           <button
             type="button"
             className="btn-ghost"
             onClick={() => navigate(projectRoute)}
-            style={{ minHeight: 34, padding: '0 12px', fontSize: 13 }}
+            style={{ minHeight: 32, padding: '0 11px', fontSize: 12.5, borderRadius: 9 }}
           >
             Open
           </button>
@@ -98,23 +100,15 @@ export function ProjectCard({ project, canManage, onEdit, onDelete }: ProjectCar
             type="button"
             className="btn-ghost"
             onClick={() => onEdit(project)}
-            style={{ minHeight: 34, padding: '0 12px', fontSize: 13 }}
+            style={{ minHeight: 32, padding: '0 11px', fontSize: 12.5, borderRadius: 9 }}
           >
             Edit
           </button>
           <button
             type="button"
+            className="tb-btn-danger-soft"
             onClick={() => onDelete(project)}
-            style={{
-              minHeight: 34,
-              padding: '0 12px',
-              fontSize: 13,
-              borderRadius: 10,
-              border: '1px solid #FECACA',
-              background: '#FEF2F2',
-              color: '#B91C1C',
-              cursor: 'pointer',
-            }}
+            style={{ minHeight: 32, padding: '0 11px', fontSize: 12.5, borderRadius: 9 }}
           >
             Delete
           </button>

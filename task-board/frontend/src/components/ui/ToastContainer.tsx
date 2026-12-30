@@ -25,8 +25,8 @@ const VARIANT_STYLES: Record<
   },
   info: {
     border: '#C7D2FE',
-    iconBg: '#EEEDFB',
-    iconColor: '#4F46E5',
+    iconBg: '#EEEBFF',
+    iconColor: '#5E4AE8',
     Icon: Info,
   },
 };
@@ -70,11 +70,11 @@ export function ToastContainer() {
             </div>
 
             <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 2 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#1B1D2A', lineHeight: 1.35 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#181A2C', lineHeight: 1.35 }}>
                 {item.title}
               </div>
               {item.description && (
-                <div style={{ fontSize: 12, color: '#4A4E63', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                <div style={{ fontSize: 12, color: '#4A4E6C', lineHeight: 1.4, wordBreak: 'break-word' }}>
                   {item.description}
                 </div>
               )}
@@ -87,7 +87,7 @@ export function ToastContainer() {
               style={{
                 border: 0,
                 background: 'transparent',
-                color: '#6A6E85',
+                color: '#6C7090',
                 width: 24,
                 height: 24,
                 borderRadius: 6,

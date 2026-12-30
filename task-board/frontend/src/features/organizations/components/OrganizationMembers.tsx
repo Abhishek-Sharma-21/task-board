@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState } from 'react';
+import { Mail, Users } from 'lucide-react';
 import { MembersListSkeleton } from '../../../components/ui/Skeleton';
 import { Pagination, paginateItems } from '../../../components/ui/Pagination';
+import { Select } from '../../../components/ui/Select';
 import { toast } from '../../../store/toast.store';
 import { useAuthStore } from '../../auth/store/auth.store';
 import { organizationMemberApi } from '../api/organization-member.api';
@@ -198,18 +200,23 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
 
   return (
     <section style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>Members</h2>
-          <div style={{ color: '#6A6E85', fontSize: 14 }}>Manage organization members and invitations.</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+          <span className="tb-icon-chip" aria-hidden="true">
+            <Users size={17} />
+          </span>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: '#181A2C' }}>Members</h2>
+            <div style={{ color: '#6C7090', fontSize: 13 }}>Manage organization members and invitations.</div>
+          </div>
         </div>
         {!isOwner && (
           <button
             type="button"
-            className="btn-ghost"
+            className="tb-btn-danger-soft"
             disabled={leaving}
             onClick={() => void handleLeave()}
-            style={{ minHeight: 38, padding: '0 14px', color: '#B91C1C', borderColor: '#FECACA' }}
+            style={{ minHeight: 38, padding: '0 14px' }}
           >
             {leaving ? 'Leaving...' : 'Leave organization'}
           </button>
@@ -227,9 +234,10 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="Invite by email"
               required
-              style={{ flex: '1 1 240px', border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}
+              className="tb-control"
+              style={{ flex: '1 1 240px', width: 'auto' }}
             />
-            <button className="btn-primary" type="submit" disabled={inviting} style={{ minHeight: 40, padding: '0 14px', opacity: inviting ? 0.7 : 1 }}>
+            <button className="btn-primary" type="submit" disabled={inviting} style={{ minHeight: 42, padding: '0 18px', opacity: inviting ? 0.7 : 1 }}>
               {inviting ? 'Sending...' : 'Send invite'}
             </button>
           </form>
@@ -254,32 +262,58 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
         {loading ? (
           <MembersListSkeleton count={4} variant="organization" />
         ) : members.length === 0 ? (
-          <div style={{ color: '#6A6E85', fontSize: 14 }}>No members found.</div>
+          <div style={{ color: '#6C7090', fontSize: 14 }}>No members found.</div>
         ) : (
           members.map((member) => {
             const busy = busyMemberId === member.id;
             const canChangeRole = isOwner && member.role !== 'Owner';
-            const canRemove = canManage && member.role !== 'Owner' && !( !isOwner && member.role === 'Admin');
+            const canRemove = canManage && member.role !== 'Owner' && !(!isOwner && member.role === 'Admin');
+            const initials = (member.name || member.email || 'U')
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0])
+              .join('')
+              .toUpperCase();
             return (
-              <div key={member.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', border: '1px solid #E7E5E0', borderRadius: 12, background: '#fff', flexWrap: 'wrap' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, color: '#1B1D2A' }}>{member.name || member.email}{member.userId === currentUserId ? ' (you)' : ''}</div>
-                  <div style={{ fontSize: 13, color: '#6A6E85' }}>{member.email} · {member.role}</div>
+              <div key={member.id} className="tb-dash-org-row" style={{ flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                  <span className="tb-side-avatar" style={{ width: 38, height: 38, fontSize: 13 }} aria-hidden="true">
+                    {initials}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: '#181A2C' }}>
+                      {member.name || member.email}
+                      {member.userId === currentUserId ? ' (you)' : ''}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#6C7090', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{member.email}</span>
+                      <span className="pill" style={{ padding: '2px 8px', fontSize: 10.5 }}>{member.role}</span>
+                    </div>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   {canChangeRole && (
-                    <select
+                    <Select
+                      aria-label={`Change role for ${member.name || member.email}`}
                       value={member.role === 'Admin' ? 'Admin' : 'Member'}
                       disabled={busy}
-                      onChange={(e) => void handleRoleChange(member, e.target.value as 'Admin' | 'Member')}
-                      style={{ border: '1px solid #DDDBD3', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}
-                    >
-                      <option value="Member">Member</option>
-                      <option value="Admin">Admin</option>
-                    </select>
+                      onChange={(val) => void handleRoleChange(member, val as 'Admin' | 'Member')}
+                      size="sm"
+                      style={{ minWidth: 112 }}
+                      options={[
+                        { value: 'Member', label: 'Member' },
+                        { value: 'Admin', label: 'Admin' },
+                      ]}
+                    />
                   )}
                   {canRemove && (
-                    <button type="button" className="btn-ghost" disabled={busy} onClick={() => void handleRemove(member)} style={{ minHeight: 36, padding: '0 12px', color: '#B91C1C' }}>
+                    <button
+                      type="button"
+                      className="tb-btn-danger-soft"
+                      disabled={busy}
+                      onClick={() => void handleRemove(member)}
+                    >
                       Remove
                     </button>
                   )}
@@ -308,12 +342,19 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
           <div style={{ fontWeight: 600, color: '#92400E' }}>Transfer ownership</div>
           <div style={{ fontSize: 13, color: '#92400E' }}>Owner cannot leave directly. Transfer ownership first, then leave as Admin if needed.</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <select value={transferMemberId} onChange={(e) => setTransferMemberId(e.target.value)} style={{ flex: '1 1 240px', border: '1px solid #DDDBD3', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}>
-              <option value="">Select member</option>
-              {transferCandidates.filter((m) => m.role !== 'Owner').map((m) => (
-                <option key={m.id} value={m.id}>{m.name || m.email} ({m.role})</option>
-              ))}
-            </select>
+            <Select
+              aria-label="Select member for ownership transfer"
+              value={transferMemberId}
+              onChange={setTransferMemberId}
+              placeholder="Select member"
+              style={{ flex: '1 1 240px' }}
+              options={transferCandidates
+                .filter((m) => m.role !== 'Owner')
+                .map((m) => ({
+                  value: m.id,
+                  label: `${m.name || m.email} (${m.role})`,
+                }))}
+            />
             <button type="submit" className="btn-ghost" disabled={transferring || !transferMemberId} style={{ minHeight: 40, padding: '0 14px' }}>
               {transferring ? 'Transferring...' : 'Transfer'}
             </button>
@@ -325,19 +366,25 @@ export function OrganizationMembers({ organizationId, canManage, isOwner, curren
         const sentPageSize = 5;
         const sentPaged = paginateItems(invitations, invitationsPage, sentPageSize);
         return (
-          <div style={{ display: 'grid', gap: 8 }}>
-            <h3 style={{ margin: '8px 0 0', fontSize: 16, color: '#1B1D2A' }}>Sent invitations</h3>
+          <div style={{ display: 'grid', gap: 8, paddingTop: 10, borderTop: '1px solid #F1EEFF' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="tb-icon-chip" style={{ width: 28, height: 28, borderRadius: 8 }} aria-hidden="true">
+                <Mail size={14} />
+              </span>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#181A2C' }}>Sent invitations</h3>
+            </div>
             {invitations.length === 0 ? (
-              <div style={{ color: '#6A6E85', fontSize: 14 }}>No invitations.</div>
+              <div style={{ color: '#6C7090', fontSize: 14 }}>No invitations.</div>
             ) : (
               <>
                 {sentPaged.items.map((inv) => (
-                  <div key={inv.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #E7E5E0', borderRadius: 10, background: '#fff', flexWrap: 'wrap' }}>
-                    <div style={{ fontSize: 14, color: '#1B1D2A' }}>
-                      {inv.email} <span style={{ color: '#6A6E85' }}>· {inv.status}</span>
+                  <div key={inv.id} className="tb-dash-org-row" style={{ padding: '10px 14px', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#181A2C', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span>{inv.email}</span>
+                      <span className="pill" style={{ padding: '2px 8px', fontSize: 10.5 }}>{inv.status}</span>
                     </div>
                     {inv.status === 'Pending' && (
-                      <button type="button" className="btn-ghost" disabled={busyInvitationId === inv.id} onClick={() => void handleCancelInvitation(inv.id)} style={{ minHeight: 34, padding: '0 12px' }}>
+                      <button type="button" className="btn-ghost" disabled={busyInvitationId === inv.id} onClick={() => void handleCancelInvitation(inv.id)} style={{ minHeight: 32, padding: '0 12px', fontSize: 12.5 }}>
                         Cancel
                       </button>
                     )}

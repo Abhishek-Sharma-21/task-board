@@ -14,6 +14,7 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { ExternalLink, Layers, Pencil, Plus, Search, Star, Tag, Trash2, X } from 'lucide-react';
 import { KanbanBoardSkeleton, KanbanColumnsSkeleton } from '../../../components/ui/Skeleton';
+import { Select } from '../../../components/ui/Select';
 import { useAuthStore } from '../../auth/store/auth.store';
 import type { ProjectMember } from '../../projects/types/project.types';
 import { AssignTaskModal } from '../../tasks/components/AssignTaskModal';
@@ -317,15 +318,20 @@ export function BoardPage({
     <div
       style={{
         width: '100%',
-        padding: isEmbedded ? 0 : '24px 32px',
+        padding: isEmbedded ? 0 : '4px 0 0',
         maxWidth: 1600,
         margin: '0 auto',
-        display: 'grid',
-        gap: 18,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 16,
+        minHeight: isEmbedded ? 'auto' : 'calc(100vh - 108px)',
       }}
     >
       {/* Top header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <div
+        className={isEmbedded ? 'tb-section-strip' : 'tb-dash-hero'}
+        style={{ padding: isEmbedded ? '12px 16px' : '16px 22px', alignItems: 'center' }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {!isEmbedded && (
             <button
@@ -338,65 +344,60 @@ export function BoardPage({
                 )
               }
               className="btn-ghost"
-              style={{ minHeight: 40, padding: '0 14px', fontSize: 13 }}
+              style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
             >
               &larr; Back to project
             </button>
           )}
-          <div>
-            {!isEmbedded && (
-              <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 11 }}>
-                Kanban Board
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+            <span className="tb-icon-chip" aria-hidden="true">
+              <Layers size={17} />
+            </span>
+            <div>
+              {!isEmbedded && (
+                <div className="crumb" style={{ textTransform: 'uppercase', letterSpacing: '.06em', fontSize: 10.5, fontWeight: 700, color: '#5E4AE8' }}>
+                  Kanban Board
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h1 style={{ margin: 0, fontSize: isEmbedded ? 20 : 24, fontWeight: 800, letterSpacing: '-0.03em', color: '#181A2C' }}>
+                  {board ? board.name : 'Project Boards'}
+                </h1>
+                {board?.isDefault && (
+                  <span className="pill" style={{ background: '#EEEBFF', color: '#4D38D6' }}>
+                    Default
+                  </span>
+                )}
               </div>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: isEmbedded ? 22 : 26, fontWeight: 700, color: '#1B1D2A' }}>
-                {board ? board.name : 'Project Boards'}
-              </h1>
-              {board?.isDefault && (
-                <span className="pill" style={{ background: '#EEEDFB', color: '#3B36C4' }}>
-                  Default
-                </span>
+              {board?.description && (
+                <p className="muted" style={{ margin: '2px 0 0', fontSize: 13 }}>
+                  {board.description}
+                </p>
               )}
             </div>
-            {board?.description && (
-              <p className="muted" style={{ margin: '4px 0 0' }}>
-                {board.description}
-              </p>
-            )}
           </div>
         </div>
 
         {/* Board actions */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {!embeddedTabs && boards.length > 1 && board && (
-            <select
+            <Select
               aria-label="Select board"
               value={board.id}
-              onChange={(e) => {
-                const selected = boards.find((b) => b.id === e.target.value);
+              onChange={(val) => {
+                const selected = boards.find((b) => b.id === val);
                 if (selected) {
                   setCurrentBoard(selected);
                   syncBoardUrl(selected.id);
                 }
               }}
-              style={{
-                minHeight: 40,
-                padding: '0 12px',
-                borderRadius: 10,
-                border: '1px solid #DDDBD3',
-                background: '#fff',
-                fontSize: 13,
-                color: '#1B1D2A',
-              }}
-            >
-              {boards.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                  {b.isDefault ? ' (default)' : ''}
-                </option>
-              ))}
-            </select>
+              variant="soft"
+              menuMinWidth={190}
+              options={boards.map((b) => ({
+                value: b.id,
+                label: `${b.name}${b.isDefault ? ' (default)' : ''}`,
+              }))}
+            />
           )}
           {boards.length > 1 && board && (
             <button
@@ -451,21 +452,16 @@ export function BoardPage({
               )}
               <button
                 type="button"
+                className="tb-btn-danger-soft"
                 disabled={deleting || boards.length <= 1}
                 onClick={() => setConfirmDeleteBoard(true)}
                 title={boards.length <= 1 ? 'A project must have at least one board' : 'Delete board'}
                 style={{
-                  minHeight: 40,
-                  padding: '0 12px',
-                  borderRadius: 10,
-                  border: '1px solid #FECACA',
-                  background: '#fff',
-                  color: boards.length <= 1 ? '#9CA3AF' : '#B91C1C',
-                  fontSize: 13,
-                  fontWeight: 600,
+                  minHeight: 38,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
+                  opacity: boards.length <= 1 || deleting ? 0.55 : 1,
                   cursor: boards.length <= 1 || deleting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -525,7 +521,7 @@ export function BoardPage({
       {!board ? (
         <div className="empty" style={{ textAlign: 'center', padding: '64px 24px', display: 'grid', gap: 12, justifyItems: 'center' }}>
           <div style={{ fontSize: 40 }}>📋</div>
-          <h2 style={{ margin: 0, fontSize: 20, color: '#1B1D2A' }}>No boards yet</h2>
+          <h2 style={{ margin: 0, fontSize: 20, color: '#181A2C' }}>No boards yet</h2>
           <p className="muted" style={{ margin: 0, maxWidth: 420 }}>
             Create your first Kanban board with To Do, In Progress, Review, and Done columns.
           </p>
@@ -541,79 +537,49 @@ export function BoardPage({
       ) : (
         <>
           {/* Filter & action toolbar */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              flexWrap: 'wrap',
-              padding: '10px 14px',
-              background: '#FAF9F6',
-              border: '1px solid #E7E5DF',
-              borderRadius: 12,
-            }}
-          >
+          <div className="tb-section-strip" style={{ padding: '10px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
               <div style={{ position: 'relative', minWidth: 200, flex: '1 1 220px', maxWidth: 300 }}>
                 <Search
                   size={15}
-                  style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#6A6E85' }}
+                  style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#6C7090' }}
                 />
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search tasks on board..."
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px 7px 32px',
-                    borderRadius: 8,
-                    border: '1px solid #DDDBD3',
-                    background: '#fff',
-                    fontSize: 13,
-                  }}
+                  className="tb-control"
+                  style={{ padding: '7px 12px 7px 34px', fontSize: 13, borderRadius: 10 }}
                 />
               </div>
 
-              <select
+              <Select
                 aria-label="Filter by priority"
                 value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'ALL')}
-                style={{
-                  padding: '7px 10px',
-                  borderRadius: 8,
-                  border: '1px solid #DDDBD3',
-                  background: '#fff',
-                  fontSize: 13,
-                }}
-              >
-                <option value="ALL">All priorities</option>
-                <option value="Urgent">Urgent</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
+                onChange={(val) => setPriorityFilter(val as TaskPriority | 'ALL')}
+                size="sm"
+                style={{ minWidth: 132 }}
+                options={[
+                  { value: 'ALL', label: 'All priorities' },
+                  { value: 'Urgent', label: 'Urgent' },
+                  { value: 'High', label: 'High' },
+                  { value: 'Medium', label: 'Medium' },
+                  { value: 'Low', label: 'Low' },
+                ]}
+              />
 
               {labels.length > 0 && (
-                <select
+                <Select
                   aria-label="Filter by label"
                   value={labelFilter}
-                  onChange={(e) => setLabelFilter(e.target.value)}
-                  style={{
-                    padding: '7px 10px',
-                    borderRadius: 8,
-                    border: '1px solid #DDDBD3',
-                    background: '#fff',
-                    fontSize: 13,
-                  }}
-                >
-                  <option value="ALL">All labels</option>
-                  {labels.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setLabelFilter}
+                  size="sm"
+                  style={{ minWidth: 126 }}
+                  options={[
+                    { value: 'ALL', label: 'All labels' },
+                    ...labels.map((l) => ({ value: l.id, label: l.name })),
+                  ]}
+                />
               )}
 
               {hasActiveFilters && (
@@ -676,8 +642,9 @@ export function BoardPage({
                   display: 'flex',
                   gap: 16,
                   overflowX: 'auto',
-                  paddingBottom: 16,
+                  paddingBottom: 12,
                   alignItems: 'stretch',
+                  flex: 1,
                 }}
               >
                 {columns.map((column) => (

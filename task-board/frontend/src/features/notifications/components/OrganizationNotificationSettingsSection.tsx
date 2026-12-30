@@ -108,10 +108,12 @@ export function OrganizationNotificationSettingsSection({
   return (
     <section className="panel organization-notification-settings" style={{ display: 'grid', gap: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Shield size={18} color="#4F46E5" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+          <span className="tb-icon-chip" aria-hidden="true">
+            <Shield size={17} />
+          </span>
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, color: '#1B1D2A' }}>
+            <h2 style={{ margin: 0, fontSize: 18, color: '#181A2C' }}>
               Organization notification settings
             </h2>
             <div className="muted">
@@ -119,43 +121,89 @@ export function OrganizationNotificationSettingsSection({
             </div>
           </div>
         </div>
-        <span className="pill" style={{ background: '#EEEDFB', color: '#3B36C4' }}>
+        <span className="pill" style={{ background: '#EEEBFF', color: '#4D38D6' }}>
           Owner / Admin only
         </span>
       </div>
 
       {orgSettingsLoading && !orgSettings ? <OrgNotificationSettingsSkeleton /> : (
         <form onSubmit={handleSaveOrgSettings} style={{ display: 'grid', gap: 16 }}>
-          <div className="organization-notification-flags" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-              <input type="checkbox" checked={inAppEnabled} onChange={(e) => setInAppEnabled(e.target.checked)} />
-              In-app notifications enabled
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-              <input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} />
-              Email notifications enabled
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-              <input type="checkbox" checked={taskEnabled} onChange={(e) => setTaskEnabled(e.target.checked)} />
-              Task notifications enabled
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-              <input type="checkbox" checked={dueDateEnabled} onChange={(e) => setDueDateEnabled(e.target.checked)} />
-              Due date reminders enabled
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-              <input type="checkbox" checked={announcementEnabled} onChange={(e) => setAnnouncementEnabled(e.target.checked)} />
-              Announcement notifications enabled
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#4A4E63' }}>
-              Reminder lead hours:
+          <div className="organization-notification-flags" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
+            <div className="tb-flag-card">
+              <span>In-app notifications</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={inAppEnabled}
+                aria-label="In-app notifications enabled"
+                onClick={() => setInAppEnabled((v) => !v)}
+                className={`tb-switch${inAppEnabled ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
+            <div className="tb-flag-card">
+              <span>Email notifications</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={emailEnabled}
+                aria-label="Email notifications enabled"
+                onClick={() => setEmailEnabled((v) => !v)}
+                className={`tb-switch${emailEnabled ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
+            <div className="tb-flag-card">
+              <span>Task notifications</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={taskEnabled}
+                aria-label="Task notifications enabled"
+                onClick={() => setTaskEnabled((v) => !v)}
+                className={`tb-switch${taskEnabled ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
+            <div className="tb-flag-card">
+              <span>Due date reminders</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dueDateEnabled}
+                aria-label="Due date reminders enabled"
+                onClick={() => setDueDateEnabled((v) => !v)}
+                className={`tb-switch${dueDateEnabled ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
+            <div className="tb-flag-card">
+              <span>Announcement alerts</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={announcementEnabled}
+                aria-label="Announcement notifications enabled"
+                onClick={() => setAnnouncementEnabled((v) => !v)}
+                className={`tb-switch${announcementEnabled ? ' is-on' : ''}`}
+              >
+                <span className="tb-switch-thumb" />
+              </button>
+            </div>
+            <label className="tb-flag-card" style={{ cursor: 'text' }}>
+              <span>Lead hours</span>
               <input
                 type="number"
                 min={1}
                 max={168}
                 value={dueDateHours}
                 onChange={(e) => setDueDateHours(Math.max(1, Number(e.target.value) || 24))}
-                style={{ width: 72, border: '1px solid #DDDBD3', borderRadius: 8, padding: '4px 8px' }}
+                className="tb-control"
+                style={{ width: 76, padding: '6px 10px', textAlign: 'center', fontWeight: 700 }}
               />
             </label>
           </div>
@@ -164,7 +212,7 @@ export function OrganizationNotificationSettingsSection({
             <div className="notification-table-wrap" style={{ overflowX: 'auto' }}>
               <table className="organization-notification-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #E7E5DF', color: '#6A6E85', fontSize: 12, textAlign: 'left' }}>
+                  <tr style={{ borderBottom: '1px solid #E6E2F5', color: '#6C7090', fontSize: 12, textAlign: 'left' }}>
                     <th style={{ padding: '8px 6px' }}>Category</th>
                     <th style={{ padding: '8px 6px', textAlign: 'center' }}>Default In-app</th>
                     <th style={{ padding: '8px 6px', textAlign: 'center' }}>Default Email</th>
@@ -177,13 +225,14 @@ export function OrganizationNotificationSettingsSection({
                     const def = defaultPrefs[meta.key];
                     const man = mandatoryRules[meta.key];
                     return (
-                      <tr key={meta.key} style={{ borderBottom: '1px solid #F3F2EE' }}>
-                        <td style={{ padding: '10px 6px', fontWeight: 600, color: '#1B1D2A' }}>
+                      <tr key={meta.key} style={{ borderBottom: '1px solid #F1EEFF' }}>
+                        <td style={{ padding: '10px 6px', fontWeight: 600, color: '#181A2C' }}>
                           {meta.label}
                         </td>
                         <td style={{ padding: '10px 6px', textAlign: 'center' }}>
                           <input
                             type="checkbox"
+                            className="tb-checkbox-3d"
                             aria-label={`${meta.label} default In-app`}
                             checked={Boolean(def?.inApp)}
                             onChange={() => toggleCategoryFlag('default', meta.key, 'inApp')}
@@ -192,6 +241,7 @@ export function OrganizationNotificationSettingsSection({
                         <td style={{ padding: '10px 6px', textAlign: 'center' }}>
                           <input
                             type="checkbox"
+                            className="tb-checkbox-3d"
                             aria-label={`${meta.label} default Email`}
                             checked={Boolean(def?.email)}
                             onChange={() => toggleCategoryFlag('default', meta.key, 'email')}
@@ -242,13 +292,13 @@ export function OrganizationNotificationSettingsSection({
         onSubmit={handleAnnouncementSubmit}
         style={{
           paddingTop: 16,
-          borderTop: '1px solid #E7E5DF',
+          borderTop: '1px solid #E6E2F5',
           display: 'grid',
           gap: 10,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14, color: '#1B1D2A' }}>
-          <Megaphone size={15} color="#4F46E5" /> Broadcast organization announcement
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14, color: '#181A2C' }}>
+          <Megaphone size={15} color="#5E4AE8" /> Broadcast organization announcement
         </div>
         <div className="notification-announcement-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr) auto', gap: 10, alignItems: 'center' }}>
           <input
@@ -256,14 +306,16 @@ export function OrganizationNotificationSettingsSection({
             onChange={(e) => setAnnouncementTitle(e.target.value)}
             placeholder="Announcement title"
             maxLength={160}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 12px', fontSize: 13 }}
+            className="tb-control"
+            style={{ fontSize: 13, padding: '9px 12px' }}
           />
           <input
             value={announcementBody}
             onChange={(e) => setAnnouncementBody(e.target.value)}
             placeholder="Message to all organization members…"
             maxLength={500}
-            style={{ border: '1px solid #DDDBD3', borderRadius: 10, padding: '9px 12px', fontSize: 13 }}
+            className="tb-control"
+            style={{ fontSize: 13, padding: '9px 12px' }}
           />
           <button
             type="submit"

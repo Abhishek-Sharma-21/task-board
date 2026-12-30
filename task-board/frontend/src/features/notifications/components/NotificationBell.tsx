@@ -123,7 +123,7 @@ export function NotificationBell() {
               height: 16,
               borderRadius: 999,
               padding: '0 4px',
-              background: '#4F46E5',
+              background: '#5E4AE8',
               color: '#fff',
               fontSize: 10,
               fontWeight: 700,
@@ -172,23 +172,12 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label="Notifications inbox"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            right: 0,
-            width: 'min(380px, calc(100vw - 32px))',
-            background: '#fff',
-            border: '1px solid #E7E5DF',
-            borderRadius: 16,
-            boxShadow: '0 18px 40px rgba(27, 29, 42, 0.16)',
-            zIndex: 60,
-            overflow: 'hidden',
-          }}
+          className="tb-notif-popover"
         >
           <div
             style={{
               padding: '12px 14px',
-              borderBottom: '1px solid #E7E5DF',
+              borderBottom: '1px solid #E6E2F5',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -196,7 +185,7 @@ export function NotificationBell() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontWeight: 700, fontSize: 14, color: '#1B1D2A' }}>Notifications</span>
+              <span style={{ fontWeight: 700, fontSize: 14, color: '#181A2C' }}>Notifications</span>
               {ablyConnected && (
                 <span className="pill" style={{ background: '#DCFCE7', color: '#166534' }}>
                   Live
@@ -211,7 +200,7 @@ export function NotificationBell() {
                   style={{
                     border: 0,
                     background: 'none',
-                    color: '#4F46E5',
+                    color: '#5E4AE8',
                     fontSize: 12,
                     fontWeight: 600,
                     display: 'inline-flex',
@@ -249,7 +238,7 @@ export function NotificationBell() {
 
           <div style={{ maxHeight: 360, overflowY: 'auto' }}>
             {items.length === 0 ? (
-              <div style={{ padding: 28, textAlign: 'center', color: '#6A6E85', fontSize: 13 }}>
+              <div style={{ padding: 28, textAlign: 'center', color: '#6C7090', fontSize: 13 }}>
                 You are all caught up. No notifications yet.
               </div>
             ) : (
@@ -257,38 +246,32 @@ export function NotificationBell() {
                 <button
                   key={item.id}
                   type="button"
+                  className="tb-notif-item"
                   onClick={() => {
                     if (!item.isRead) void markAsRead(item.id);
                     setOpen(false);
                     if (item.actionUrl) navigate(item.actionUrl);
                   }}
                   style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    border: 0,
-                    borderBottom: '1px solid #F3F2EE',
-                    background: item.isRead ? '#fff' : '#F8F8FE',
-                    padding: '12px 14px',
-                    display: 'grid',
-                    gap: 4,
+                    background: item.isRead ? '#fff' : '#F4F1FF',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontWeight: item.isRead ? 500 : 700, fontSize: 13, color: '#1B1D2A' }}>
+                    <span style={{ fontWeight: item.isRead ? 500 : 700, fontSize: 13, color: '#181A2C' }}>
                       {item.title}
                     </span>
-                    <span style={{ fontSize: 11, color: '#6A6E85', flexShrink: 0 }}>
+                    <span style={{ fontSize: 11, color: '#6C7090', flexShrink: 0 }}>
                       {formatRelative(item.createdAt)}
                     </span>
                   </div>
-                  <div style={{ fontSize: 12, color: '#4A4E63', lineHeight: 1.4 }}>{item.message}</div>
+                  <div style={{ fontSize: 12, color: '#4A4E6C', lineHeight: 1.4 }}>{item.message}</div>
                 </button>
               ))
             )}
           </div>
 
           {pagination.totalPages > 1 && (
-            <div style={{ padding: '8px 12px', borderTop: '1px solid #F3F2EE', background: '#fff' }}>
+            <div style={{ padding: '8px 12px', borderTop: '1px solid #F1EEFF', background: '#fff' }}>
               <Pagination
                 compact
                 page={pagination.page}
@@ -300,7 +283,7 @@ export function NotificationBell() {
             </div>
           )}
 
-          <div style={{ padding: '10px 14px', background: '#FAFAF8', borderTop: '1px solid #E7E5DF' }}>
+          <div style={{ padding: '10px 14px', background: '#F4F1FF', borderTop: '1px solid #E6E2F5' }}>
             <button
               type="button"
               onClick={() => {
@@ -310,7 +293,7 @@ export function NotificationBell() {
               style={{
                 border: 0,
                 background: 'none',
-                color: '#4F46E5',
+                color: '#5E4AE8',
                 fontSize: 12,
                 fontWeight: 600,
                 padding: 0,
