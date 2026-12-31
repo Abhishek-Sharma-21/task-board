@@ -47,11 +47,17 @@ function renderFileIcon(mimeType: string) {
 interface ProjectFilesSectionProps {
   projectId: string;
   canManageFiles?: boolean;
+  canUploadFiles?: boolean;
+  canDeleteFiles?: boolean;
+  isPersonal?: boolean;
 }
 
 export function ProjectFilesSection({
   projectId,
   canManageFiles = false,
+  canUploadFiles = canManageFiles,
+  canDeleteFiles = canManageFiles,
+  isPersonal = false,
 }: ProjectFilesSectionProps) {
   const token = useAuthStore((s) => s.accessToken);
   const currentUserId = useAuthStore((s) => s.user?.id ?? null);
@@ -225,7 +231,7 @@ export function ProjectFilesSection({
             }}
           />
 
-          <button
+          {canUploadFiles && <button
             type="button"
             className="btn-primary"
             disabled={uploading}
@@ -239,11 +245,11 @@ export function ProjectFilesSection({
             }}
           >
             <Upload size={15} /> {uploading ? 'Uploading…' : 'Upload File'}
-          </button>
+          </button>}
         </div>
       </div>
 
-      <div
+      {canUploadFiles && <div
         onDragOver={(e) => {
           e.preventDefault();
           setDragActive(true);
@@ -266,7 +272,7 @@ export function ProjectFilesSection({
         }}
       >
         Drag &amp; drop files here or click <strong>Upload File</strong> (up to 10 MB per file)
-      </div>
+      </div>}
 
       {error ? <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div> : null}
 
@@ -291,7 +297,9 @@ export function ProjectFilesSection({
         <div style={{ display: 'grid', gap: 10 }}>
           {files.map((file) => {
             const canDelete =
-              canManageFiles || (currentUserId && file.uploadedBy.id === currentUserId);
+              isPersonal
+                ? canDeleteFiles
+                : canManageFiles || (currentUserId && file.uploadedBy.id === currentUserId);
             const isBusy = busyId === file.id;
 
             return (

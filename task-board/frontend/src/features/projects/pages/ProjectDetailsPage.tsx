@@ -40,6 +40,7 @@ export function ProjectDetailsPage() {
   const preferredBoardIdRef = useRef(preferredBoardId);
   preferredBoardIdRef.current = preferredBoardId;
   const token = useAuthStore((s) => s.accessToken);
+  const currentUserId = useAuthStore((s) => s.user?.id);
 
   // For personal route, get personalWorkspace from store
   const {
@@ -290,17 +291,54 @@ export function ProjectDetailsPage() {
 
   // Compute the effective organizationId for navigation
   const effectiveOrgId = organizationIdFromRoute ?? personalWorkspaceId ?? project.organizationId;
-
-  const hasOverflowBoards = boards.length > MAX_PINNED_BOARD_TABS;
-
-  const workspaceName = isPersonalRoute ? (personalWorkspace?.name ?? 'My Space') : (organization?.name ?? 'Organization');
-  const backRoute = isPersonalRoute ? '/personal/projects' : `/organizations/${effectiveOrgId}`;
-  const backLabel = isPersonalRoute ? '← Back to personal projects' : '← Back to organization';
+  const isPersonalProject =
+    isPersonalRoute ||
+    organization?.workspaceType === 'PERSONAL' ||
+    project.workspaceType === 'PERSONAL';
+  const currentProjectMember = preloadedMembers?.find(
+    (member) => member.userId === currentUserId,
+  );
+  const isPersonalOwner = organization?.ownerId === currentUserId;
+  const isOrganizationAdmin =
+    organization?.role === 'Owner' || organization?.role === 'Admin';
+  const canCreateProjectContent = isPersonalProject
+    ? isPersonalOwner || Boolean(currentProjectMember?.canCreate)
+    : isOrganizationAdmin ||
+      Boolean(
+        currentProjectMember &&
+          currentProjectMember.role !== 'Viewer' &&
+          currentProjectMember.canCreate,
+      );
+  const canDeleteProjectContent = isPersonalProject
+    ? isPersonalOwner || Boolean(currentProjectMember?.canDelete)
+    : isOrganizationAdmin ||
+      Boolean(
+        currentProjectMember &&
+          currentProjectMember.role !== 'Viewer' &&
+          currentProjectMember.canDelete,
+      );
   const canManageProject =
     organization?.role === 'Owner' ||
     organization?.role === 'Admin' ||
-    (isPersonalRoute && (!organization || organization.workspaceType === 'PERSONAL'));
+    (isPersonalProject && isPersonalOwner);
 
+  const hasOverflowBoards = boards.length > MAX_PINNED_BOARD_TABS;
+
+  const workspaceName = isPersonalProject
+    ? isPersonalOwner
+      ? personalWorkspace?.name ?? 'My Space'
+      : organization?.name ?? 'Shared with me'
+    : organization?.name ?? 'Organization';
+  const backRoute = isPersonalProject
+    ? isPersonalOwner
+      ? '/personal/projects'
+      : '/shared-with-me'
+    : `/organizations/${effectiveOrgId}`;
+  const backLabel = isPersonalProject
+    ? isPersonalOwner
+      ? '← Back to personal projects'
+      : '← Back to shared projects'
+    : '← Back to organization';
   return (
     <div style={{ padding: 24, maxWidth: 1200, display: 'grid', gap: 20 }}>
       <button
@@ -478,20 +516,22 @@ export function ProjectDetailsPage() {
           </div>
         )}
 
-        <button
-          type="button"
-          className="chip"
-          disabled={boardCreating}
-          onClick={() => setShowNewBoardModal(true)}
-          style={{
-            borderStyle: 'dashed',
-            borderColor: '#5E4AE8',
-            color: '#5E4AE8',
-            fontWeight: 600,
-          }}
-        >
-          <Plus size={14} /> New Board
-        </button>
+        {canCreateProjectContent && (
+          <button
+            type="button"
+            className="chip"
+            disabled={boardCreating}
+            onClick={() => setShowNewBoardModal(true)}
+            style={{
+              borderStyle: 'dashed',
+              borderColor: '#5E4AE8',
+              color: '#5E4AE8',
+              fontWeight: 600,
+            }}
+          >
+            <Plus size={14} /> New Board
+          </button>
+        )}
 
         <span className="divider" />
 
@@ -500,7 +540,7 @@ export function ProjectDetailsPage() {
           className="chip"
           onClick={() =>
             navigate(
-              isPersonalRoute
+              isPersonalProject
                 ? `/personal/projects/${projectId}/tasks`
                 : `/organizations/${effectiveOrgId}/projects/${projectId}/tasks`,
             )
@@ -531,7 +571,7 @@ export function ProjectDetailsPage() {
           <BoardPage
             organizationId={effectiveOrgId}
             projectId={projectId}
-            isPersonal={isPersonalRoute}
+            isPersonal={isPersonalProject}
             embeddedTabs
             preloadedBoardId={preloadedBoardId}
             preloadedMembers={preloadedMembers}
@@ -541,7 +581,7 @@ export function ProjectDetailsPage() {
           <ProjectChatSection
             projectId={projectId}
             organizationId={effectiveOrgId}
-            isPersonal={isPersonalRoute}
+            isPersonal={isPersonalProject}
             preloadedMembers={preloadedMembers}
           />
         )}
@@ -549,6 +589,9 @@ export function ProjectDetailsPage() {
           <ProjectFilesSection
             projectId={projectId}
             canManageFiles={canManageProject}
+            canUploadFiles={canCreateProjectContent}
+            canDeleteFiles={canDeleteProjectContent}
+            isPersonal={isPersonalProject}
           />
         )}
         {tab === 'Members' && (
@@ -557,6 +600,7 @@ export function ProjectDetailsPage() {
             organizationId={effectiveOrgId}
             workspaceType={organization?.workspaceType ?? project.workspaceType}
             organizationRole={organization?.role}
+            isPersonalOwner={isPersonalOwner}
           />
         )}
         {tab === 'Settings' && (

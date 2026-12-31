@@ -23,6 +23,10 @@ import {
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute';
 import { PublicOnlyRoute } from '../features/auth/components/PublicOnlyRoute';
 
+const ContactPage = lazy(() =>
+  import('../features/landing/pages/ContactPage').then((m) => ({ default: m.ContactPage })),
+);
+
 const LandingPage = lazy(() =>
   import('../features/landing/pages/LandingPage').then((m) => ({ default: m.LandingPage })),
 );
@@ -75,6 +79,11 @@ const ProjectDetailsPage = lazy(() =>
 const SharedWithMePage = lazy(() =>
   import('../features/projects/pages/SharedWithMePage').then((m) => ({
     default: m.SharedWithMePage,
+  })),
+);
+const ProjectInvitationsPage = lazy(() =>
+  import('../features/projects/pages/ProjectInvitationsPage').then((m) => ({
+    default: m.ProjectInvitationsPage,
   })),
 );
 const OrganizationDetailsPage = lazy(() =>
@@ -185,6 +194,10 @@ function AppRouteErrorBoundary() {
 }
 
 const appRoutes = [
+  {
+    path: '/contact',
+    element: withSuspense(<ContactPage />, <LandingSkeleton />),
+  },
   { path: '/', element: withSuspense(<LandingPage />, <LandingSkeleton />) },
   {
     path: '/login',
@@ -234,6 +247,7 @@ const appRoutes = [
       { path: '/personal/tasks', element: withSuspense(<WorkspaceTasksViewPage scope="personal" />, <WorkspaceTasksSkeleton />) },
       { path: '/personal/calendar', element: withSuspense(<WorkspaceCalendarPage scope="personal" />, <CalendarSkeleton />) },
       { path: '/shared-with-me', element: withSuspense(<SharedWithMePage />, <ProjectsPageSkeleton variant="compact" />) },
+      { path: '/project-invitations', element: withSuspense(<ProjectInvitationsPage />, <InvitationsPageFallback />) },
       { path: '/organizations/:id', element: withSuspense(<OrganizationDetailsPage />, <OrganizationDetailsSkeleton />) },
       { path: '/organizations/:organizationId/projects/:projectId', element: withSuspense(<ProjectDetailsPage />, <ProjectDetailsSkeleton />) },
       { path: '/invitations', element: withSuspense(<ReceivedInvitationsPage />, <InvitationsPageFallback />) },

@@ -9,6 +9,7 @@ interface ManageLabelsModalProps {
   onClose: () => void;
   labels: TaskLabel[];
   creating: boolean;
+  canCreate?: boolean;
   onCreateLabel: (input: { name: string; color: string }) => Promise<void>;
   onUpdateLabel?: (labelId: string, input: { name?: string; color?: string }) => Promise<void>;
   onDeleteLabel?: (labelId: string) => Promise<void>;
@@ -20,6 +21,7 @@ export function ManageLabelsModal({
   onClose,
   labels,
   creating,
+  canCreate = true,
   onCreateLabel,
   onUpdateLabel,
   onDeleteLabel,
@@ -76,7 +78,7 @@ export function ManageLabelsModal({
                 fontSize: 13,
               }}
             >
-              No labels yet. Create one below to categorize tasks.
+              No labels yet.
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 8 }}>
@@ -189,6 +191,7 @@ export function ManageLabelsModal({
           )}
         </div>
 
+        {canCreate && (
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14, borderTop: '1px solid #E6E2F5', paddingTop: 16 }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="new-label-name">New label name</label>
@@ -247,6 +250,7 @@ export function ManageLabelsModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </Modal>
   );

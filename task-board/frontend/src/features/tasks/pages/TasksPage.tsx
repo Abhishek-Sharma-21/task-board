@@ -85,6 +85,16 @@ export function TasksPage({
   } = useTaskStore();
 
   const [members, setMembers] = useState<ProjectMember[]>([]);
+  const currentMember = members.find((member) => member.userId === currentUserId);
+  const canCreate = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canCreate
+    : !isPersonalRoute;
+  const canEdit = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canEdit
+    : !isPersonalRoute;
+  const canDelete = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canDelete
+    : !isPersonalRoute;
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<TaskViewMode>('list');
   const [sortBy, setSortBy] = useState<TaskSortBy>('position');
@@ -478,16 +488,19 @@ export function TasksPage({
               </button>
             </div>
 
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setShowCreateLabel(true)}
-              style={{ minHeight: 38, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <Tag size={14} /> Labels ({labels.length})
-            </button>
+            {(canCreate || canEdit || canDelete) && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setShowCreateLabel(true)}
+                style={{ minHeight: 38, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Tag size={14} /> Labels ({labels.length})
+              </button>
+            )}
 
-            <button
+            {canCreate && (
+              <button
               type="button"
               className="btn-primary"
               disabled={creating || columns.length === 0}
@@ -495,7 +508,8 @@ export function TasksPage({
               style={{ minHeight: 38, padding: '0 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Plus size={15} /> New Task
-            </button>
+              </button>
+            )}
           </div>
         </div>
 
@@ -715,7 +729,7 @@ export function TasksPage({
               <button type="button" className="btn-ghost" onClick={clearFilters}>
                 Clear filters
               </button>
-            ) : (
+            ) : canCreate ? (
               <button
                 type="button"
                 className="btn-primary"
@@ -724,6 +738,8 @@ export function TasksPage({
               >
                 + Create Task
               </button>
+            ) : (
+              <div className="muted">You have read-only access to this project.</div>
             )}
           </div>
         ) : viewMode === 'list' ? (
@@ -848,7 +864,7 @@ export function TasksPage({
                       </div>
                     )}
 
-                    <button
+                    {canEdit && <button
                       type="button"
                       aria-label={`Assign people to ${task.title}`}
                       onClick={() => setAssignTaskId(task.id)}
@@ -863,9 +879,9 @@ export function TasksPage({
                       }}
                     >
                       <UserPlus size={12} /> Assign
-                    </button>
+                    </button>}
 
-                    <Select
+                    {canEdit && <Select
                       aria-label={`Move ${task.title} to column`}
                       value={task.boardColumnId}
                       disabled={moving}
@@ -878,7 +894,7 @@ export function TasksPage({
                       size="sm"
                       style={{ minHeight: 32, minWidth: 112 }}
                       options={columns.map((c) => ({ value: c.id, label: c.name }))}
-                    />
+                    />}
                   </div>
                 </div>
               );
@@ -966,20 +982,20 @@ export function TasksPage({
                           task={task}
                           columnType={column.type}
                           onClick={() => setSelectedTaskId(task.id)}
-                          onAssignClick={() => setAssignTaskId(task.id)}
+                          onAssignClick={canEdit ? () => setAssignTaskId(task.id) : undefined}
                         />
                       ))
                     )}
                   </div>
 
-                  <button
+                  {canCreate && <button
                     type="button"
                     className="add"
                     onClick={() => setCreateTaskColumnId(column.id)}
                     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                   >
                     <Plus size={15} /> Add task
-                  </button>
+                  </button>}
                 </section>
               );
             })}
@@ -988,7 +1004,7 @@ export function TasksPage({
       </div>
 
       {/* Create task modal */}
-      <TaskFormModal
+      {canCreate && <TaskFormModal
         open={createTaskColumnId !== null}
         onClose={() => setCreateTaskColumnId(null)}
         columns={columns}
@@ -1001,7 +1017,7 @@ export function TasksPage({
           const created = await createTask(projectId, board.id, input);
           if (created) setCreateTaskColumnId(null);
         }}
-      />
+      />}
 
       {/* Task detail/edit modal */}
       <TaskDetailModal
@@ -1014,16 +1030,18 @@ export function TasksPage({
         allTasks={tasks}
         labels={labels}
         members={members}
+        canEdit={canEdit}
+        canDelete={canDelete}
       />
 
       {/* Quick Assign Modal */}
-      <AssignTaskModal
+      {canEdit && <AssignTaskModal
         task={assignTargetTask}
         onClose={() => setAssignTaskId(null)}
         projectId={projectId}
         boardId={board.id}
         members={members}
-      />
+      />}
 
       {/* Manage labels modal */}
       <ManageLabelsModal
@@ -1031,15 +1049,16 @@ export function TasksPage({
         onClose={() => setShowCreateLabel(false)}
         labels={labels}
         creating={creating}
+        canCreate={canCreate}
         onCreateLabel={async (input) => {
           await createLabel(projectId, board.id, input);
         }}
-        onUpdateLabel={async (labelId, input) => {
+        onUpdateLabel={canEdit ? async (labelId, input) => {
           await updateLabel(projectId, board.id, labelId, input);
-        }}
-        onDeleteLabel={async (labelId) => {
+        } : undefined}
+        onDeleteLabel={canDelete ? async (labelId) => {
           await deleteLabel(projectId, board.id, labelId);
-        }}
+        } : undefined}
       />
     </div>
   );

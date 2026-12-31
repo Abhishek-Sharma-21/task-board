@@ -127,7 +127,11 @@ export class ProjectFilesService {
     userId: string,
     file?: UploadedMultipartFile,
   ): Promise<FormattedProjectFile> {
-    await this.projectAccessService.assertCanReadProject(projectId, userId);
+    await this.projectAccessService.assertCanWriteTasks(
+      projectId,
+      userId,
+      'canCreate',
+    );
 
     if (!file || !file.buffer || file.size <= 0) {
       throw new BadRequestException('A non-empty file is required');
@@ -187,9 +191,10 @@ export class ProjectFilesService {
   }
 
   async deleteFile(projectId: string, fileId: string, userId: string) {
-    const ctx = await this.projectAccessService.assertCanReadProject(
+    const ctx = await this.projectAccessService.assertCanWriteTasks(
       projectId,
       userId,
+      'canDelete',
     );
 
     const file = await this.fileRepo.findOne({
@@ -211,7 +216,11 @@ export class ProjectFilesService {
           ctx.projectMembership.role,
         ));
 
-    if (!isUploader && !isAdminOrManager) {
+    if (
+      !ctx.isPersonal &&
+      !isUploader &&
+      !isAdminOrManager
+    ) {
       throw new ForbiddenException(
         'Only the uploader or a project manager can delete this file',
       );
@@ -231,6 +240,11 @@ export class ProjectFilesService {
     messageId: string,
     fileIds: string[],
   ): Promise<FormattedProjectFile[]> {
+    await this.projectAccessService.assertCanWriteTasks(
+      projectId,
+      userId,
+      'canCreate',
+    );
     const uniqueIds = Array.from(new Set(fileIds.filter(Boolean)));
     if (uniqueIds.length === 0) return [];
 

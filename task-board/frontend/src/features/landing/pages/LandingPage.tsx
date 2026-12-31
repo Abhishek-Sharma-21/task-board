@@ -1,6 +1,6 @@
 ﻿import { Fragment } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import heroDashboardImg from '../../../assets/images/hero-dashboard.webp';
 import ctaRocketImg from '../../../assets/images/cta-rocket.webp';
 import iconProjectsImg from '../../../assets/images/icon-projects.webp';
@@ -154,6 +154,7 @@ export function LandingPage() {
           <nav className="tb-nav" aria-label="Primary">
             <a href="#features" className="landing-nl">Features</a>
             <a href="#workflow" className="landing-nl">How it works</a>
+            <Link to="/contact" className="landing-nl">Contact</Link>
           </nav>
 
           <button

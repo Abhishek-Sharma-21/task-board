@@ -12,17 +12,20 @@ import type { BoardColumn, BoardColumnType } from '../types/board.types';
 function SortableTaskItem({
   task,
   columnType,
+  canEdit,
   onSelect,
   onAssign,
 }: {
   task: Task;
   columnType: BoardColumnType;
+  canEdit: boolean;
   onSelect: () => void;
-  onAssign: () => void;
+  onAssign?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'task', task },
+    disabled: !canEdit,
   });
 
   return (
@@ -38,7 +41,7 @@ function SortableTaskItem({
         columnType={columnType}
         onClick={onSelect}
         onAssignClick={onAssign}
-        dragHandleProps={{ ...attributes, ...listeners }}
+        dragHandleProps={canEdit ? { ...attributes, ...listeners } : undefined}
         isDragging={isDragging}
       />
     </div>
@@ -48,6 +51,8 @@ function SortableTaskItem({
 interface KanbanColumnProps {
   column: BoardColumn;
   tasks: Task[];
+  canCreate?: boolean;
+  canEdit?: boolean;
   onAddTask: () => void;
   onSelectTask: (taskId: string) => void;
   onAssignTask: (taskId: string) => void;
@@ -59,6 +64,8 @@ const COLUMN_PAGE_SIZE = 10;
 export function KanbanColumn({
   column,
   tasks,
+  canCreate = true,
+  canEdit = true,
   onAddTask,
   onSelectTask,
   onAssignTask,
@@ -66,6 +73,7 @@ export function KanbanColumn({
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
     data: { type: 'column', column },
+    disabled: !canEdit,
   });
 
   const [page, setPage] = useState(1);
@@ -192,8 +200,9 @@ export function KanbanColumn({
                 key={task.id}
                 task={task}
                 columnType={column.type}
+                canEdit={canEdit}
                 onSelect={() => onSelectTask(task.id)}
-                onAssign={() => onAssignTask(task.id)}
+                onAssign={canEdit ? () => onAssignTask(task.id) : undefined}
               />
             ))
           )}
@@ -213,14 +222,16 @@ export function KanbanColumn({
       )}
 
       {/* Quick add task */}
-      <button
-        type="button"
-        className="add"
-        onClick={onAddTask}
-        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5.5 }}
-      >
-        <Plus size={15} /> Add task
-      </button>
+      {canCreate && (
+        <button
+          type="button"
+          className="add"
+          onClick={onAddTask}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5.5 }}
+        >
+          <Plus size={15} /> Add task
+        </button>
+      )}
     </section>
   );
 }

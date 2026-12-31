@@ -11,20 +11,30 @@ import { OrganizationMember } from '../organizations/entities/organization-membe
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { EmailModule } from '../../email/email.module.js';
+import { ProjectInvitation } from './entities/project-invitation.entity.js';
+import { ProjectInvitationsController } from './project-invitations.controller.js';
+import { ProjectInvitationsService } from './project-invitations.service.js';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       ProjectMember,
+      ProjectInvitation,
       Project,
       Organization,
       OrganizationMember,
       UserEntity,
     ]),
     AuthModule,
+    EmailModule,
   ],
-  controllers: [ProjectMembersController],
-  providers: [ProjectMembersService, ProjectAccessService],
+  controllers: [ProjectMembersController, ProjectInvitationsController],
+  providers: [
+    ProjectMembersService,
+    ProjectInvitationsService,
+    ProjectAccessService,
+  ],
   exports: [ProjectMembersService],
 })
 export class ProjectMembersModule {}

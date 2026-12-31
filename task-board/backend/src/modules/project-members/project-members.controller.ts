@@ -20,6 +20,7 @@ import { JwtGuard } from '../auth/guards/jwt.guard.js';
 import { AddProjectMemberDto } from './dtos/add-project-member.dto.js';
 import { ProjectMemberQueryDto } from './dtos/project-member-query.dto.js';
 import { UpdateProjectMemberRoleDto } from './dtos/update-project-member-role.dto.js';
+import { ProjectPermissionsDto } from './dtos/project-permissions.dto.js';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -69,6 +70,21 @@ export class ProjectMembersController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.projectMembersService.updateMemberRole(
+      projectId,
+      userId,
+      request.user.sub,
+      dto,
+    );
+  }
+
+  @Patch(':userId/permissions')
+  updateMemberPermissions(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: ProjectPermissionsDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.projectMembersService.updateMemberPermissions(
       projectId,
       userId,
       request.user.sub,

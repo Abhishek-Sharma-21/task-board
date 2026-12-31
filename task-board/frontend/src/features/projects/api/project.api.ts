@@ -12,9 +12,13 @@ import type {
   ProjectMember,
   ProjectMemberQuery,
   ProjectMembersListResponse,
+  ProjectInvitation,
+  ProjectPermissions,
+  ProjectInvitationsResponse,
   PersonalCollaboratorsResponse,
   ProjectBoardWorkspaceResponse,
   UpdateProjectMemberRoleInput,
+  UpdateProjectMemberPermissionsInput,
 } from '../types/project.types';
 
 function buildQuery(query?: ProjectQuery): string {
@@ -136,9 +140,80 @@ export const projectMembersApi = {
     );
   },
 
+  updatePermissions(
+    projectId: string,
+    userId: string,
+    input: UpdateProjectMemberPermissionsInput,
+    token?: string | null,
+  ) {
+    return apiClient.patch<ProjectMember>(
+      `/projects/${projectId}/members/${userId}/permissions`,
+      input,
+      authHeaders(token),
+    );
+  },
+
   remove(projectId: string, userId: string, token?: string | null) {
     return apiClient.delete<DeleteProjectMemberResponse>(
       `/projects/${projectId}/members/${userId}`,
+      authHeaders(token),
+    );
+  },
+};
+
+export const projectInvitationsApi = {
+  send(
+    projectId: string,
+    input: { email: string; permissions: ProjectPermissions },
+    token?: string | null,
+  ) {
+    return apiClient.post<{
+      message: string;
+      emailSent: boolean;
+      invitation: ProjectInvitation;
+    }>(`/projects/${projectId}/invitations`, input, authHeaders(token));
+  },
+
+  listSent(projectId: string, token?: string | null) {
+    return apiClient.get<ProjectInvitationsResponse>(
+      `/projects/${projectId}/invitations`,
+      authHeaders(token),
+    );
+  },
+
+  listReceived(token?: string | null) {
+    return apiClient.get<ProjectInvitationsResponse>(
+      '/projects/invitations/received',
+      authHeaders(token),
+    );
+  },
+
+  listSentByMe(token?: string | null) {
+    return apiClient.get<ProjectInvitationsResponse>(
+      '/projects/invitations/sent',
+      authHeaders(token),
+    );
+  },
+
+  accept(invitationId: string, token?: string, accessToken?: string | null) {
+    return apiClient.post<{ message: string; projectId: string }>(
+      `/projects/invitations/${invitationId}/accept`,
+      { token },
+      authHeaders(accessToken),
+    );
+  },
+
+  reject(invitationId: string, token?: string, accessToken?: string | null) {
+    return apiClient.post<{ message: string }>(
+      `/projects/invitations/${invitationId}/reject`,
+      { token },
+      authHeaders(accessToken),
+    );
+  },
+
+  cancel(projectId: string, invitationId: string, token?: string | null) {
+    return apiClient.delete<{ message: string }>(
+      `/projects/${projectId}/invitations/${invitationId}`,
       authHeaders(token),
     );
   },

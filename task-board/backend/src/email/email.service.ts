@@ -330,6 +330,67 @@ export class EmailService {
     return this.sendEmail(to, `Invitation to join ${organizationName}`, html);
   }
 
+  async sendProjectInvitationEmail(
+    to: string,
+    projectName: string,
+    invitedByName: string,
+    invitationId: string,
+    token: string,
+    expiresAt: Date,
+  ) {
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL')
+      ?.replace(/\/$/, '');
+
+    if (!frontendUrl) {
+      throw new Error('FRONTEND_URL is missing');
+    }
+
+    const invitationUrl = new URL('/project-invitations', frontendUrl);
+    invitationUrl.searchParams.set('invitationId', invitationId);
+    invitationUrl.searchParams.set('token', token);
+    invitationUrl.searchParams.set('action', 'accept');
+
+    const escapeHtml = (value: string) =>
+      value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeProjectName = escapeHtml(projectName);
+    const safeInvitedByName = escapeHtml(invitedByName);
+    const formattedExpiry = expiresAt.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <body style="margin:0;padding:30px 15px;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
+          <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">
+            <div style="background:#5144c8;padding:28px 24px;text-align:center;">
+              <h1 style="margin:0;color:#fff;font-size:23px;">Project invitation</h1>
+            </div>
+            <div style="padding:30px 25px;color:#4b5563;line-height:1.7;">
+              <h2 style="margin-top:0;color:#111827;">You're invited to collaborate</h2>
+              <p><strong>${safeInvitedByName}</strong> invited you to the personal project <strong>${safeProjectName}</strong>.</p>
+              <p>Accepting gives you access to this project only. It does not add you to the owner's organization or personal workspace.</p>
+              <p style="text-align:center;margin:28px 0;">
+                <a href="${invitationUrl.toString()}" style="display:inline-block;background:#5144c8;color:#fff;text-decoration:none;padding:13px 25px;border-radius:7px;font-weight:bold;">Review invitation</a>
+              </p>
+              <p style="font-size:13px;color:#6b7280;">This invitation expires on ${escapeHtml(formattedExpiry)}. Sign in or create an account using this invited email address to accept.</p>
+            </div>
+            <div style="background:#f9fafb;padding:18px;text-align:center;border-top:1px solid #e5e7eb;color:#9ca3af;font-size:12px;">This is an automated email. Please do not reply.</div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    return this.sendEmail(to, `Invitation to ${projectName}`, html);
+  }
+
   async verifyConnection() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), BREVO_TIMEOUT_MS);

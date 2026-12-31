@@ -108,9 +108,10 @@ export class ChatService {
     body: string,
     fileIds?: string[],
   ) {
-    const access = await this.projectAccessService.assertCanReadProject(
+    const access = await this.projectAccessService.assertCanWriteTasks(
       projectId,
       userId,
+      'canCreate',
     );
 
     const trimmed = body?.trim() ?? '';
@@ -158,9 +159,10 @@ export class ChatService {
   }
 
   async editMessage(projectId: string, userId: string, messageId: string, body: string) {
-    const access = await this.projectAccessService.assertCanReadProject(
+    const access = await this.projectAccessService.assertCanWriteTasks(
       projectId,
       userId,
+      'canEdit',
     );
     const message = await this.getOwnMessageOrThrow(projectId, userId, messageId);
 
@@ -213,6 +215,11 @@ export class ChatService {
     userId: string,
     messageId: string,
   ): Promise<DeleteProjectMessageResult> {
+    await this.projectAccessService.assertCanWriteTasks(
+      projectId,
+      userId,
+      'canDelete',
+    );
     const message = await this.getOwnMessageOrThrow(projectId, userId, messageId);
 
     if (message.deletedAt) {

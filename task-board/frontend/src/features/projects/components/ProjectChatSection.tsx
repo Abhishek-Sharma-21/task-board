@@ -84,6 +84,18 @@ export function ProjectChatSection({
 }) {
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.accessToken);
+  const currentProjectMember = preloadedMembers?.find(
+    (member) => member.userId === user?.id,
+  );
+  const canCreateMessages = isPersonal
+    ? Boolean(currentProjectMember?.canCreate)
+    : !currentProjectMember || currentProjectMember.role !== 'Viewer';
+  const canEditMessages = isPersonal
+    ? Boolean(currentProjectMember?.canEdit)
+    : !currentProjectMember || currentProjectMember.role !== 'Viewer';
+  const canDeleteMessages = isPersonal
+    ? Boolean(currentProjectMember?.canDelete)
+    : !currentProjectMember || currentProjectMember.role !== 'Viewer';
   const [fetchedMembers, setFetchedMembers] = useState<MentionUser[]>([]);
 
   useEffect(() => {
@@ -226,8 +238,8 @@ export function ProjectChatSection({
     const rect = e.currentTarget.getBoundingClientRect();
     const menuWidth = 176;
     const canEditMessage =
-      Boolean(message.body) && isWithinActionWindow(message);
-    const estimatedHeight = canEditMessage ? 96 : 56;
+      canEditMessages && Boolean(message.body) && isWithinActionWindow(message);
+    const estimatedHeight = (canEditMessage ? 40 : 0) + (canDeleteMessages ? 56 : 0);
     const left = Math.max(
       8,
       Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8),
@@ -289,7 +301,7 @@ export function ProjectChatSection({
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if ((!draft.trim() && pendingFiles.length === 0) || sending) return;
+    if (!canCreateMessages || (!draft.trim() && pendingFiles.length === 0) || sending) return;
     const ok = await sendMessage(draft, pendingFiles);
     if (ok) {
       setDraft('');
@@ -312,7 +324,10 @@ export function ProjectChatSection({
     }
   };
 
-  const canSend = (Boolean(draft.trim()) || pendingFiles.length > 0) && !sending;
+  const canSend =
+    canCreateMessages &&
+    (Boolean(draft.trim()) || pendingFiles.length > 0) &&
+    !sending;
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -616,7 +631,10 @@ export function ProjectChatSection({
                   </div>
                 </div>
 
-                {own && !isDeleted && !isEditing && (
+                {own &&
+                  !isDeleted &&
+                  !isEditing &&
+                  (canEditMessages || canDeleteMessages) && (
                   <button
                     type="button"
                     aria-label="Message options"
@@ -685,13 +703,45 @@ export function ProjectChatSection({
               padding: 6,
             }}
           >
-            {Boolean(openMenu.message.body) && isWithinActionWindow(openMenu.message) && (
+            {canEditMessages &&
+              Boolean(openMenu.message.body) &&
+              isWithinActionWindow(openMenu.message) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => startEdit(openMenu.message)}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#F3F4F6';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'transparent';
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 10px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: '#181A2C',
+                    background: 'transparent',
+                    border: 0,
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Pencil size={14} /> Edit message
+                </button>
+              )}
+            {canDeleteMessages && (
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => startEdit(openMenu.message)}
+                disabled={deletingId === openMenu.message.id}
+                onClick={() => void handleDelete(openMenu.message)}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#F3F4F6';
+                  e.currentTarget.style.background = '#FEF2F2';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = 'transparent';
@@ -703,46 +753,18 @@ export function ProjectChatSection({
                   padding: '8px 10px',
                   fontSize: 13,
                   fontWeight: 600,
-                  color: '#181A2C',
+                  color: '#B91C1C',
                   background: 'transparent',
                   border: 0,
                   borderRadius: 8,
-                  cursor: 'pointer',
+                  cursor: deletingId === openMenu.message.id ? 'wait' : 'pointer',
                   textAlign: 'left',
                 }}
               >
-                <Pencil size={14} /> Edit message
+                <Trash2 size={14} />{' '}
+                {deletingId === openMenu.message.id ? 'Deleting…' : 'Delete message'}
               </button>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={deletingId === openMenu.message.id}
-              onClick={() => void handleDelete(openMenu.message)}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#FEF2F2';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 10px',
-                fontSize: 13,
-                fontWeight: 600,
-                color: '#B91C1C',
-                background: 'transparent',
-                border: 0,
-                borderRadius: 8,
-                cursor: deletingId === openMenu.message.id ? 'wait' : 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              <Trash2 size={14} />{' '}
-              {deletingId === openMenu.message.id ? 'Deleting…' : 'Delete message'}
-            </button>
           </div>
         </>
       )}
@@ -750,6 +772,11 @@ export function ProjectChatSection({
       {error ? (
         <div style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>
       ) : null}
+      {!canCreateMessages && (
+        <div style={{ color: '#6C7090', fontSize: 12 }}>
+          You don't have permission to send messages in this project.
+        </div>
+      )}
 
       {pendingFiles.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -843,7 +870,7 @@ export function ProjectChatSection({
           onSubmitKey={() => void handleSend()}
           preferUp
           rows={2}
-          disabled={sending}
+          disabled={sending || !canCreateMessages}
           aria-label="Message project team"
           placeholder="Write a message… Type @ to mention a teammate (Enter to send)"
           style={{

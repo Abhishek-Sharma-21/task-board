@@ -29,6 +29,13 @@ export class ProjectInvitation {
   @Column({ type: 'varchar', length: 255 })
   invitedEmail: string;
 
+  @Index('IDX_project_invitations_token_hash', {
+    unique: true,
+    where: '"tokenHash" IS NOT NULL',
+  })
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  tokenHash: string | null;
+
   @Column({ type: 'uuid', nullable: true, default: null })
   invitedUserId: string | null;
 
@@ -46,13 +53,27 @@ export class ProjectInvitation {
   @Column({
     type: 'enum',
     enum: ProjectRole,
+    enumName: 'project_members_role_enum',
     default: ProjectRole.MEMBER,
   })
   role: ProjectRole;
 
+  @Column({ type: 'boolean', default: true })
+  canRead: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canCreate: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canEdit: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canDelete: boolean;
+
   @Column({
     type: 'enum',
     enum: InvitationStatus,
+    enumName: 'organization_invitations_status_enum',
     default: InvitationStatus.PENDING,
   })
   status: InvitationStatus;

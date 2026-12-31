@@ -32,7 +32,10 @@ import {
   ProjectMember,
   ProjectRole,
 } from '../projects/entities/project-member.entity.js';
-import { ProjectAccessService } from '../projects/project-access.service.js';
+import {
+  ProjectAccessService,
+  type ProjectTaskPermission,
+} from '../projects/project-access.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
@@ -218,11 +221,13 @@ export class TasksService {
   private async resolveProjectWriteAccess(
     projectId: string,
     userId: string,
+    permission: ProjectTaskPermission = 'canEdit',
   ): Promise<Project> {
     if (this.projectAccessService) {
       const ctx = await this.projectAccessService.assertCanWriteTasks(
         projectId,
         userId,
+        permission,
       );
       return ctx.project;
     }
@@ -269,9 +274,14 @@ export class TasksService {
   private async checkProjectWriteAccess(
     project: Project,
     userId: string,
+    permission: ProjectTaskPermission = 'canEdit',
   ): Promise<void> {
     if (this.projectAccessService) {
-      await this.projectAccessService.assertCanWriteTasks(project.id, userId);
+      await this.projectAccessService.assertCanWriteTasks(
+        project.id,
+        userId,
+        permission,
+      );
       return;
     }
     const orgMembership = await this.organizationMemberRepo.findOne({
@@ -407,6 +417,10 @@ export class TasksService {
           projectId: m.projectId,
           userId: m.userId,
           role: m.role,
+          canRead: m.canRead,
+          canCreate: m.canCreate,
+          canEdit: m.canEdit,
+          canDelete: m.canDelete,
           joinedAt: m.joinedAt,
           user: {
             id: m.user.id,
@@ -419,7 +433,7 @@ export class TasksService {
 
   /** Read-only board and column lookup for validating an AI task draft. */
   async getTaskDraftBoardOptions(projectId: string, userId: string) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canCreate');
 
     const boards = await this.boardRepo.find({
       where: { projectId },
@@ -494,6 +508,7 @@ export class TasksService {
               const writableProject = await this.resolveProjectWriteAccess(
                 project.id,
                 userId,
+                'canCreate',
               );
               return {
                 id: writableProject.id,
@@ -1981,7 +1996,7 @@ export class TasksService {
     userId: string,
     dto: CreateTaskDto,
   ) {
-    const project = await this.resolveProjectWriteAccess(projectId, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId, 'canCreate');
     await this.verifyBoardInProject(projectId, boardId);
 
     const column = await this.findBoardColumn(dto.boardColumnId);
@@ -2148,7 +2163,7 @@ export class TasksService {
     userId: string,
     dto: UpdateTaskDto,
   ) {
-    const project = await this.resolveProjectWriteAccess(projectId, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2356,7 +2371,7 @@ export class TasksService {
     taskId: string,
     userId: string,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canDelete');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2395,7 +2410,7 @@ export class TasksService {
     userId: string,
     dto: MoveTaskDto,
   ) {
-    const project = await this.resolveProjectWriteAccess(projectId, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2616,7 +2631,7 @@ export class TasksService {
     userId: string,
     dto: AssignTaskDto,
   ) {
-    const project = await this.resolveProjectWriteAccess(projectId, userId);
+    const project = await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2657,7 +2672,7 @@ export class TasksService {
     userId: string,
     assigneeUserId: string,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2678,7 +2693,7 @@ export class TasksService {
     dto: CreateTaskLabelDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canCreate');
 
     const existing = await this.taskLabelRepo.findOne({
       where: { projectId, name: dto.name },
@@ -2728,7 +2743,7 @@ export class TasksService {
     dto: UpdateTaskLabelDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     const label = await this.taskLabelRepo.findOne({ where: { id: labelId } });
     if (!label || label.projectId !== projectId) {
@@ -2761,7 +2776,7 @@ export class TasksService {
 
   async deleteTaskLabel(projectId: string, labelId: string, userId: string) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canDelete');
 
     const label = await this.taskLabelRepo.findOne({ where: { id: labelId } });
     if (!label || label.projectId !== projectId) {
@@ -2779,7 +2794,7 @@ export class TasksService {
     userId: string,
     dto: AssignTaskLabelsDto,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2799,7 +2814,7 @@ export class TasksService {
     labelId: string,
     userId: string,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2821,7 +2836,7 @@ export class TasksService {
     userId: string,
     dto: AddTaskDependencyDto,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);
@@ -2897,7 +2912,7 @@ export class TasksService {
     dependsOnTaskId: string,
     userId: string,
   ) {
-    await this.resolveProjectWriteAccess(projectId, userId);
+    await this.resolveProjectWriteAccess(projectId, userId, 'canEdit');
     await this.verifyBoardInProject(projectId, boardId);
 
     const task = await this.findTask(taskId);

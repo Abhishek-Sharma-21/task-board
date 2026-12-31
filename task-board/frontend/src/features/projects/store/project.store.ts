@@ -20,6 +20,7 @@ import type {
   ProjectPagination,
   ProjectQuery,
   UpdateProjectInput,
+  UpdateProjectMemberPermissionsInput,
   UpdateProjectMemberRoleInput,
 } from '../types/project.types';
 
@@ -67,6 +68,7 @@ interface ProjectState {
   fetchMembers: (projectId: string, query?: ProjectMemberQuery, force?: boolean) => Promise<void>;
   addMember: (projectId: string, input: AddProjectMemberInput) => Promise<ProjectMember | null>;
   updateMemberRole: (projectId: string, userId: string, input: UpdateProjectMemberRoleInput) => Promise<ProjectMember | null>;
+  updateMemberPermissions: (projectId: string, userId: string, input: UpdateProjectMemberPermissionsInput) => Promise<ProjectMember | null>;
   removeMember: (projectId: string, userId: string) => Promise<boolean>;
   setQuery: (query: Partial<ProjectQuery>) => void;
   setMembersQuery: (query: Partial<ProjectMemberQuery>) => void;
@@ -478,6 +480,32 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const msg = message(err, 'Failed to update member role');
       set({ membersUpdating: false, membersError: msg });
       toast.error('Failed to update member role', msg);
+      return null;
+    }
+  },
+
+  updateMemberPermissions: async (projectId, userId, input) => {
+    set({ membersUpdating: true, membersError: null });
+    try {
+      const updated = await projectMembersApi.updatePermissions(
+        projectId,
+        userId,
+        input,
+        token(),
+      );
+      set((s) => ({
+        membersUpdating: false,
+        members: s.members.map((member) =>
+          member.userId === userId ? updated : member,
+        ),
+        membersCache: invalidateRecordByPrefix(s.membersCache, `${projectId}::`),
+      }));
+      toast.success('Member permissions updated');
+      return updated;
+    } catch (err) {
+      const msg = message(err, 'Failed to update member permissions');
+      set({ membersUpdating: false, membersError: msg });
+      toast.error('Failed to update member permissions', msg);
       return null;
     }
   },

@@ -55,6 +55,7 @@ export interface EmitNotificationInput {
   message: string;
   actionUrl?: string | null;
   isUrgentSecurity?: boolean;
+  skipEmail?: boolean;
 }
 
 @Injectable()
@@ -161,6 +162,20 @@ export class NotificationsService {
       existing = await this.userPrefsRepo.save(existing);
     }
     return existing;
+  }
+
+  async shouldSendEmailNotification(
+    userId: string,
+    organizationId: string,
+    category: NotificationCategory,
+  ): Promise<boolean> {
+    const [userPrefs, orgSettings] = await Promise.all([
+      this.getOrCreateUserPrefs(userId),
+      this.getOrCreateOrgSettings(organizationId),
+    ]);
+    const preference = resolveEffectivePreferences(orgSettings, userPrefs)[category];
+    const dndActive = isDndActive(userPrefs);
+    return preference.email && !(dndActive && userPrefs.dndDisableEmail);
   }
 
   private mergeCategoryPatch(
@@ -470,6 +485,7 @@ export class NotificationsService {
 
       const shouldStoreInApp = channelRule.inApp || Boolean(input.isUrgentSecurity);
       const shouldSendEmail =
+        !input.skipEmail &&
         (channelRule.email || Boolean(input.isUrgentSecurity)) &&
         !(dndActive && (userPrefs?.dndDisableEmail ?? true));
 

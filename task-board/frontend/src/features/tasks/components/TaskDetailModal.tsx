@@ -29,6 +29,8 @@ interface TaskDetailModalProps {
   allTasks: Task[];
   labels: TaskLabel[];
   members: ProjectMember[];
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 interface PendingNewLabel {
@@ -53,6 +55,8 @@ export function TaskDetailModal({
   allTasks,
   labels,
   members,
+  canEdit = true,
+  canDelete = true,
 }: TaskDetailModalProps) {
   const {
     updateTask,
@@ -344,6 +348,10 @@ export function TaskDetailModal({
   return (
     <Modal open={Boolean(task)} title="Task details" onClose={onClose} maxWidth={660}>
       <form onSubmit={handleSaveDetails} style={{ display: 'grid', gap: 20 }}>
+        <fieldset
+          disabled={!canEdit}
+          style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 20 }}
+        >
         {/* Status strip: parent link or completed indicator */}
         {(task.completedAt || parentTask) && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -804,9 +812,11 @@ export function TaskDetailModal({
           </div>
         </div>
 
+        </fieldset>
+
         {/* Footer actions */}
         <div style={{ borderTop: '1px solid #E6E2F5', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {!confirmDelete ? (
+          {canDelete && (!confirmDelete ? (
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
@@ -853,7 +863,7 @@ export function TaskDetailModal({
                 Cancel
               </button>
             </div>
-          )}
+          ))}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
             {savedNotice && (
               <span style={{ fontSize: 12, fontWeight: 600, color: '#047857' }}>Saved</span>
@@ -861,14 +871,16 @@ export function TaskDetailModal({
             <button type="button" className="btn-ghost" onClick={onClose} disabled={saving} style={{ minHeight: 38 }}>
               Close
             </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={saving || updating || !title.trim() || invalidDateRange}
-              style={{ minHeight: 38, padding: '0 16px', fontSize: 13 }}
-            >
-              {saving || updating ? 'Saving…' : 'Save changes'}
-            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={saving || updating || !title.trim() || invalidDateRange}
+                style={{ minHeight: 38, padding: '0 16px', fontSize: 13 }}
+              >
+                {saving || updating ? 'Saving…' : 'Save changes'}
+              </button>
+            )}
           </div>
         </div>
       </form>

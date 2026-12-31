@@ -241,12 +241,14 @@ export class BoardsService {
   private async checkProjectWriteAccess(
     project: Project,
     userId: string,
+    permission: 'canCreate' | 'canEdit' | 'canDelete' = 'canEdit',
   ): Promise<void> {
     if (this.projectAccessService) {
       await this.projectAccessService.assertCanManageBoardsOrMembers(
         project.id,
         userId,
         'Only project Manager/Admin or organization Owner/Admin can manage boards',
+        permission,
       );
       return;
     }
@@ -283,7 +285,7 @@ export class BoardsService {
 
   async createBoard(projectId: string, userId: string, dto: CreateBoardDto) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canCreate');
 
     // Create the board and its static columns atomically. Serializing on the
     // project row also keeps concurrent board creations from computing the same
@@ -479,7 +481,7 @@ export class BoardsService {
     dto: UpdateBoardDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -522,7 +524,7 @@ export class BoardsService {
 
   async deleteBoard(projectId: string, boardId: string, userId: string) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canDelete');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -592,7 +594,7 @@ export class BoardsService {
     dto: ReorderBoardsDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     // Verify all board IDs belong to this project
     const boards = await this.boardRepo.find({ where: { projectId } });
@@ -626,7 +628,7 @@ export class BoardsService {
     _dto: CreateBoardColumnDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canCreate');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -644,7 +646,7 @@ export class BoardsService {
     _dto: UpdateBoardColumnDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -666,7 +668,7 @@ export class BoardsService {
     userId: string,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canDelete');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -688,7 +690,7 @@ export class BoardsService {
     _dto: ReorderColumnsDto,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {
@@ -704,7 +706,7 @@ export class BoardsService {
     userId: string,
   ) {
     const project = await this.findProject(projectId);
-    await this.checkProjectWriteAccess(project, userId);
+    await this.checkProjectWriteAccess(project, userId, 'canEdit');
 
     const board = await this.findBoard(boardId);
     if (board.projectId !== projectId) {

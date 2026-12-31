@@ -1,6 +1,6 @@
 ﻿import { useState } from 'react';
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import login3dImg from '../../../assets/images/login-3d.webp';
 import { useOrganizationStore } from '../../organizations/store/organization.store';
 import { AuthSplashScreen } from '../components/AuthSplashScreen';
@@ -8,14 +8,27 @@ import { useAuthStore } from '../store/auth.store';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const onSuccess = () => navigate('/dashboard');
+  const onSuccess = () => {
+    const from = (
+      location.state as
+        | { from?: { pathname?: string; search?: string; hash?: string } }
+        | null
+    )?.from;
+    const destination = from
+      ? `${from.pathname ?? '/dashboard'}${from.search ?? ''}${from.hash ?? ''}`
+      : '/dashboard';
+    navigate(destination, { replace: true });
+  };
   const onBack = () => navigate('/');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState(searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { login, register, loading, error, clearError, setWorkspacePreparing } = useAuthStore();
   const isBusy = loading || submitting;
@@ -23,6 +36,7 @@ export function LoginPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isBusy) return;
+    if (mode === 'signup' && password !== confirmPassword) return;
     clearError();
     setSubmitting(true);
     try {
@@ -248,7 +262,53 @@ export function LoginPage() {
                   {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
               </div>
+              {mode === 'signup' && (
+                <div style={{ marginTop: 8, color: '#B91C1C', fontSize: 12 }}>
+                  {password.length > 0 && password.length < 8 ? 'Password must be at least 8 characters' : ''}
+                </div>
+              )}
             </label>
+
+            {mode === 'signup' && (
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 600, color: '#2E314A' }}>Confirm Password</span>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="confirm-password"
+                    className="tb-auth-input"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 0,
+                      color: '#6C708C',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    {showConfirmPassword ? <Eye size={18} /> : <EyeOff size={18} />}
+                  </button>
+                </div>
+                {password.length > 0 && password.length >= 8 && confirmPassword.length > 0 && password !== confirmPassword && (
+                  <span style={{ color: '#B91C1C', fontSize: 12, marginTop: 4 }}>Passwords do not match</span>
+                )}
+              </label>
+            )}
 
             {mode === 'signin' && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4 }}>

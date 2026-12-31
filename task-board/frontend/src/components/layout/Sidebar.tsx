@@ -337,6 +337,13 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps = {}) {
               <Share2 size={16} />
               <span>Shared with me</span>
             </NavLink>
+            <NavLink
+              className={({ isActive }) => `nav ${isActive ? 'on' : ''}`}
+              to="/project-invitations"
+            >
+              <Mail size={16} />
+              <span>Project invitations</span>
+            </NavLink>
           </div>
         )}
       </div>

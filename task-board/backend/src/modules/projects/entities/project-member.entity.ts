@@ -46,6 +46,18 @@ export class ProjectMember {
   })
   role: ProjectRole;
 
+  @Column({ type: 'boolean', default: true })
+  canRead: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canCreate: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canEdit: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  canDelete: boolean;
+
   @CreateDateColumn()
   joinedAt: Date;
 }

@@ -313,6 +313,10 @@ export class ProjectsService {
         dueDate: pm.project.dueDate,
         archivedAt: pm.project.archivedAt,
         role: pm.role,
+        canRead: pm.canRead,
+        canCreate: pm.canCreate,
+        canEdit: pm.canEdit,
+        canDelete: pm.canDelete,
         joinedAt: pm.joinedAt,
       })),
       pagination: {

@@ -60,6 +60,7 @@ export function BoardPage({
   const organizationId = (orgIdParam ?? params.organizationId) ?? '';
   const projectId = (projectIdParam ?? params.projectId) ?? '';
   const isPersonalRoute = isPersonal || (!orgIdParam && !params.organizationId);
+  const currentUserId = useAuthStore((state) => state.user?.id);
 
   const {
     boards,
@@ -98,6 +99,16 @@ export function BoardPage({
 
   const [members, setMembers] = useState<ProjectMember[]>(preloadedMembers ?? []);
   const consumedPreloadedBoardRef = useRef<string | null>(null);
+  const currentMember = members.find((member) => member.userId === currentUserId);
+  const canCreate = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canCreate
+    : !isPersonalRoute;
+  const canEdit = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canEdit
+    : !isPersonalRoute;
+  const canDelete = currentMember
+    ? currentMember.role !== 'Viewer' && currentMember.canDelete
+    : !isPersonalRoute;
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -260,6 +271,7 @@ export function BoardPage({
     searchQuery.trim().length > 0 || priorityFilter !== 'ALL' || labelFilter !== 'ALL';
 
   const handleDragStart = (event: DragStartEvent) => {
+    if (!canEdit) return;
     const data = event.active.data.current as
       | { type: 'task'; task: Task }
       | undefined;
@@ -270,6 +282,7 @@ export function BoardPage({
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveTask(null);
+    if (!canEdit) return;
     const { active, over } = event;
     if (!over || !board || active.id === over.id) return;
 
@@ -399,7 +412,7 @@ export function BoardPage({
               }))}
             />
           )}
-          {boards.length > 1 && board && (
+          {canEdit && boards.length > 1 && board && (
             <button
               type="button"
               className="btn-ghost"
@@ -431,15 +444,17 @@ export function BoardPage({
 
           {board && (
             <>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setBoardModalMode('edit')}
-                style={{ minHeight: 40, padding: '0 12px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Pencil size={14} /> Edit board
-              </button>
-              {!board.isDefault && (
+              {canEdit && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setBoardModalMode('edit')}
+                  style={{ minHeight: 40, padding: '0 12px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Pencil size={14} /> Edit board
+                </button>
+              )}
+              {canEdit && !board.isDefault && (
                 <button
                   type="button"
                   className="btn-ghost"
@@ -450,27 +465,29 @@ export function BoardPage({
                   <Star size={14} /> Set default
                 </button>
               )}
-              <button
-                type="button"
-                className="tb-btn-danger-soft"
-                disabled={deleting || boards.length <= 1}
-                onClick={() => setConfirmDeleteBoard(true)}
-                title={boards.length <= 1 ? 'A project must have at least one board' : 'Delete board'}
-                style={{
-                  minHeight: 38,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  opacity: boards.length <= 1 || deleting ? 0.55 : 1,
-                  cursor: boards.length <= 1 || deleting ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <Trash2 size={14} /> Delete
-              </button>
+              {canDelete && (
+                <button
+                  type="button"
+                  className="tb-btn-danger-soft"
+                  disabled={deleting || boards.length <= 1}
+                  onClick={() => setConfirmDeleteBoard(true)}
+                  title={boards.length <= 1 ? 'A project must have at least one board' : 'Delete board'}
+                  style={{
+                    minHeight: 38,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: boards.length <= 1 || deleting ? 0.55 : 1,
+                    cursor: boards.length <= 1 || deleting ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+              )}
             </>
           )}
 
-          {!embeddedTabs && (
+          {!embeddedTabs && canCreate && (
             <button
               type="button"
               className="btn-primary"
@@ -525,14 +542,16 @@ export function BoardPage({
           <p className="muted" style={{ margin: 0, maxWidth: 420 }}>
             Create your first Kanban board with To Do, In Progress, Review, and Done columns.
           </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setBoardModalMode('create')}
-            style={{ marginTop: 6 }}
-          >
-            + Create First Board
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setBoardModalMode('create')}
+              style={{ marginTop: 6 }}
+            >
+              + Create First Board
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -603,7 +622,8 @@ export function BoardPage({
                 {filteredTasks.length} task{filteredTasks.length !== 1 ? 's' : ''}
                 {tasksLoading ? ' (syncing…)' : ''}
               </span>
-              <button
+              {(canCreate || canEdit || canDelete) && (
+                <button
                 type="button"
                 className="btn-ghost"
                 onClick={() => setShowLabelsModal(true)}
@@ -611,7 +631,8 @@ export function BoardPage({
               >
                 <Tag size={14} /> Labels
               </button>
-              <button
+              )}
+              {canCreate && <button
                 type="button"
                 className="btn-primary"
                 disabled={columns.length === 0}
@@ -619,7 +640,7 @@ export function BoardPage({
                 style={{ minHeight: 36, padding: '0 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <Plus size={14} /> New Task
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -652,6 +673,8 @@ export function BoardPage({
                     key={column.id}
                     column={column}
                     tasks={tasksByColumn.get(column.id) ?? []}
+                    canCreate={canCreate}
+                    canEdit={canEdit}
                     onAddTask={() => setCreateTaskColumnId(column.id)}
                     onSelectTask={(taskId) => setSelectedTaskId(taskId)}
                     onAssignTask={(taskId) => setAssignTaskId(taskId)}
@@ -715,7 +738,7 @@ export function BoardPage({
       />
 
       {/* Create Task Modal */}
-      {board && (
+      {board && canCreate && (
         <TaskFormModal
           open={createTaskColumnId !== null}
           onClose={() => setCreateTaskColumnId(null)}
@@ -743,11 +766,13 @@ export function BoardPage({
           allTasks={tasks}
           labels={labels}
           members={members}
+          canEdit={canEdit}
+          canDelete={canDelete}
         />
       )}
 
       {/* Quick Assign Modal */}
-      {board && (
+      {board && canEdit && (
         <AssignTaskModal
           task={assignTargetTask}
           onClose={() => setAssignTaskId(null)}
@@ -764,20 +789,21 @@ export function BoardPage({
           onClose={() => setShowLabelsModal(false)}
           labels={labels}
           creating={taskCreating}
+          canCreate={canCreate}
           onCreateLabel={async (input) => {
             await createLabel(projectId, board.id, input);
           }}
-          onUpdateLabel={async (labelId, input) => {
+          onUpdateLabel={canEdit ? async (labelId, input) => {
             await updateLabel(projectId, board.id, labelId, input);
-          }}
-          onDeleteLabel={async (labelId) => {
+          } : undefined}
+          onDeleteLabel={canDelete ? async (labelId) => {
             await deleteLabel(projectId, board.id, labelId);
-          }}
+          } : undefined}
         />
       )}
 
       {/* Manage Boards Modal */}
-      <ManageBoardsModal
+      {canEdit && <ManageBoardsModal
         open={showManageBoards}
         boards={boards}
         currentBoardId={board?.id}
@@ -793,7 +819,7 @@ export function BoardPage({
         onReorderBoards={async (boardIds) => {
           await reorderBoards(projectId, boardIds);
         }}
-      />
+      />}
     </div>
   );
 }

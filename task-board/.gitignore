@@ -78,5 +78,8 @@ backend/uploads/
 
 # Local database migrations
 backend/src/database/migrations/
+!backend/src/database/migrations/
+backend/src/database/migrations/*
+!backend/src/database/migrations/1765460000000-AddProjectSharingPermissions.ts
 
 *.zip

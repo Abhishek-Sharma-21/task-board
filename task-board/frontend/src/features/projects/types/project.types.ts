@@ -48,6 +48,10 @@ export interface SharedProjectItem {
   dueDate: string | null;
   archivedAt: string | null;
   role: ProjectMemberRole;
+  canRead: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   joinedAt: string;
 }
 
@@ -98,11 +102,22 @@ export interface ProjectMemberUser {
   avatarUrl?: string;
 }
 
+export interface ProjectPermissions {
+  canRead: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
 export interface ProjectMember {
   id: string;
   projectId: string;
   userId: string;
   role: ProjectMemberRole;
+  canRead: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   joinedAt: string;
   user: ProjectMemberUser;
 }
@@ -143,6 +158,25 @@ export interface AddProjectMemberInput {
 
 export interface UpdateProjectMemberRoleInput {
   role: ProjectMemberRole;
+}
+
+export type UpdateProjectMemberPermissionsInput = ProjectPermissions;
+
+export interface ProjectInvitation {
+  id: string;
+  email: string;
+  status: 'Pending' | 'Accepted' | 'Rejected' | 'Cancelled' | 'Expired';
+  permissions: ProjectPermissions;
+  expiresAt: string;
+  createdAt: string;
+  respondedAt: string | null;
+  invitedBy: { id: string; name: string } | null;
+  project?: { id: string; name: string; organizationId: string };
+}
+
+export interface ProjectInvitationsResponse {
+  total?: number;
+  invitations: ProjectInvitation[];
 }
 
 export interface DeleteProjectMemberResponse {

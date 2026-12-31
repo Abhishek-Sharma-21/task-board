@@ -27,6 +27,7 @@ import { UserEntity } from '../user/entities/user.entity.js';
 import { AddProjectMemberDto } from './dtos/add-project-member.dto.js';
 import { ProjectMemberQueryDto } from './dtos/project-member-query.dto.js';
 import { UpdateProjectMemberRoleDto } from './dtos/update-project-member-role.dto.js';
+import { ProjectPermissionsDto } from './dtos/project-permissions.dto.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import { NotificationCategory } from '../notifications/notification.constants.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -164,6 +165,10 @@ export class ProjectMembersService {
       projectId: member.projectId,
       userId: member.userId,
       role: member.role,
+      canRead: member.canRead,
+      canCreate: member.canCreate,
+      canEdit: member.canEdit,
+      canDelete: member.canDelete,
       joinedAt: member.joinedAt,
       user: member.user
         ? {
@@ -184,6 +189,14 @@ export class ProjectMembersService {
     const project = await this.findProject(projectId);
 
     await this.checkManagePermission(project, currentUserId);
+    const ctx = this.projectAccessService
+      ? await this.projectAccessService.resolveContext(projectId, currentUserId)
+      : null;
+    if (ctx?.isPersonal) {
+      throw new BadRequestException(
+        'Personal project members must accept an invitation before being added',
+      );
+    }
 
     if (!dto.userId && !dto.email) {
       throw new BadRequestException('Please provide either userId or email');
@@ -213,9 +226,6 @@ export class ProjectMembersService {
     }
 
     // Target user must belong to the same organization ONLY for Organization workspaces
-    const ctx = this.projectAccessService
-      ? await this.projectAccessService.resolveContext(projectId, currentUserId)
-      : null;
     if (!ctx || !ctx.isPersonal) {
       const organizationMember = await this.organizationMemberRepo.findOne({
         where: {
@@ -305,6 +315,47 @@ export class ProjectMembersService {
     }
 
     return this.formatMember(memberWithUser);
+  }
+
+  async updateMemberPermissions(
+    projectId: string,
+    userId: string,
+    currentUserId: string,
+    dto: ProjectPermissionsDto,
+  ) {
+    const project = await this.findProject(projectId);
+    await this.checkManagePermission(project, currentUserId);
+
+    const context = this.projectAccessService
+      ? await this.projectAccessService.resolveContext(projectId, currentUserId)
+      : null;
+    if (!context?.isPersonal) {
+      throw new BadRequestException(
+        'Custom member permissions are only available for personal projects',
+      );
+    }
+    if (!dto.canRead) {
+      throw new BadRequestException(
+        'Project collaborators must have read access',
+      );
+    }
+    if (userId === context.organization.ownerId) {
+      throw new BadRequestException(
+        'The personal project owner permissions cannot be changed',
+      );
+    }
+
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+      relations: { user: true },
+    });
+    if (!member) {
+      throw new NotFoundException('Project member not found');
+    }
+
+    Object.assign(member, dto);
+    const updatedMember = await this.projectMemberRepo.save(member);
+    return this.formatMember(updatedMember);
   }
 
   // Get project members

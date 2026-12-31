@@ -25,6 +25,8 @@ export interface ProjectAccessContext {
   isPersonalOwner: boolean;
 }
 
+export type ProjectTaskPermission = 'canCreate' | 'canEdit' | 'canDelete';
+
 @Injectable()
 export class ProjectAccessService {
   constructor(
@@ -148,7 +150,7 @@ export class ProjectAccessService {
     const ctx = await this.resolveContext(projectId, userId);
 
     if (ctx.isPersonal) {
-      if (ctx.isPersonalOwner || ctx.projectMembership) {
+      if (ctx.isPersonalOwner || ctx.projectMembership?.canRead) {
         return ctx;
       }
       throw new ForbiddenException('You do not have access to this project');
@@ -177,6 +179,7 @@ export class ProjectAccessService {
     projectId: string,
     userId: string,
     errorMessage = 'You do not have permission to manage this project',
+    permission?: ProjectTaskPermission,
   ): Promise<ProjectAccessContext> {
     const ctx = await this.resolveContext(projectId, userId);
 
@@ -184,9 +187,11 @@ export class ProjectAccessService {
       if (
         ctx.isPersonalOwner ||
         (ctx.projectMembership &&
-          [ProjectRole.MANAGER, ProjectRole.ADMIN].includes(
-            ctx.projectMembership.role,
-          ))
+          (permission !== undefined
+            ? ctx.projectMembership[permission]
+            : [ProjectRole.MANAGER, ProjectRole.ADMIN].includes(
+                ctx.projectMembership.role,
+              )))
       ) {
         return ctx;
       }
@@ -220,28 +225,23 @@ export class ProjectAccessService {
   async assertCanWriteTasks(
     projectId: string,
     userId: string,
+    permission: ProjectTaskPermission = 'canEdit',
   ): Promise<ProjectAccessContext> {
     const ctx = await this.resolveContext(projectId, userId);
-    const requiredTaskRoles =
-      'Task management requires Project Member, Manager, or Admin access, or Organization Owner/Admin access';
 
     if (ctx.isPersonal) {
-      if (
-        ctx.isPersonalOwner ||
-        (ctx.projectMembership &&
-          [ProjectRole.MANAGER, ProjectRole.ADMIN, ProjectRole.MEMBER].includes(
-            ctx.projectMembership.role,
-          ))
-      ) {
+      if (ctx.isPersonalOwner || ctx.projectMembership?.[permission]) {
         return ctx;
       }
       throw new ForbiddenException(
         ctx.projectMembership
-          ? `Your project role is ${ctx.projectMembership.role} (read-only). ${requiredTaskRoles}.`
-          : `You are not a member of this personal project. ${requiredTaskRoles}.`,
+          ? `Your project permissions do not allow this ${permission.slice(2).toLowerCase()} operation`
+          : 'You are not a member of this personal project',
       );
     }
 
+    const requiredTaskRoles =
+      'Task management requires Project Member, Manager, or Admin access, or Organization Owner/Admin access';
     if (!ctx.orgMembership) {
       throw new ForbiddenException(
         `You do not have access to this organization. Organization membership is required. ${requiredTaskRoles}.`,
