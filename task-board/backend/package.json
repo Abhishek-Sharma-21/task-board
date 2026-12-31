@@ -23,6 +23,7 @@
     "typeorm": "typeorm -d dist/database/data-source.js",
     "migration:run": "typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "typeorm migration:revert -d dist/database/data-source.js",
+    "seed:admin": "node dist/database/seed-admin.js",
     "db:wipe": "node dist/database/clear-data.js"
   },
   "dependencies": {

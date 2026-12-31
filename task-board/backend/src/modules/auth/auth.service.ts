@@ -123,6 +123,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    if (!existUser.isActive) {
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact an administrator.',
+      );
+    }
+
     if (!existUser.isEmailVerified) {
       await this.issueVerificationOtpIfNeeded(existUser);
 
@@ -452,8 +458,8 @@ export class AuthService {
       where: { id: userId },
     });
 
-    if (!user) {
-      throw new UnauthorizedException();
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('Account is inactive or unavailable');
     }
 
     return {
@@ -476,7 +482,7 @@ export class AuthService {
       relations: { user: true },
     });
 
-    if (!token || token.expiresAt <= new Date()) {
+    if (!token || token.expiresAt <= new Date() || !token.user?.isActive) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 

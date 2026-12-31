@@ -17,6 +17,7 @@ import { ProjectMembersModule } from './modules/project-members/project-members.
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 
     DatabaseModule,
     AuthModule,
+    AdminModule,
     OrganizationsModule,
     ProjectsModule,
     EmailModule,

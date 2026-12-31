@@ -1,4 +1,5 @@
-﻿import dotenv from 'dotenv';
+﻿import { createHash } from 'node:crypto';
+import dotenv from 'dotenv';
 import { assertSafeTestDatabaseUrl } from './test-db-guard.js';
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
@@ -18,6 +19,9 @@ export interface AppConfig {
   jwtAccessSecret: string;
   jwtAccessExpiresIn: string;
   jwtRefreshExpiresIn: string;
+  adminJwtAccessSecret: string;
+  adminJwtAccessExpiresIn: string;
+  adminJwtRefreshExpiresIn: string;
 }
 
 function required(name: string): string {
@@ -35,12 +39,30 @@ function resolveDatabaseUrl(): string {
   return required('DATABASE_URL');
 }
 
+function resolveAdminJwtSecret(baseJwtSecret: string): string {
+  const configured = process.env.ADMIN_JWT_ACCESS_SECRET;
+  if (configured) {
+    return configured;
+  }
+  if (nodeEnv === 'production') {
+    throw new Error('ADMIN_JWT_ACCESS_SECRET is not configured');
+  }
+  return createHash('sha256')
+    .update(`${baseJwtSecret}:taskboard-admin-jwt`)
+    .digest('hex');
+}
+
+const jwtAccessSecret = required('JWT_ACCESS_SECRET');
+
 export const appConfig: AppConfig = {
   nodeEnv,
   port: Number(process.env.PORT ?? 3000),
   databaseUrl: resolveDatabaseUrl(),
   dbSynchronize: process.env.DB_SYNCHRONIZE === 'true',
-  jwtAccessSecret: required('JWT_ACCESS_SECRET'),
+  jwtAccessSecret,
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
+  adminJwtAccessSecret: resolveAdminJwtSecret(jwtAccessSecret),
+  adminJwtAccessExpiresIn: process.env.ADMIN_JWT_ACCESS_EXPIRES_IN ?? '15m',
+  adminJwtRefreshExpiresIn: process.env.ADMIN_JWT_REFRESH_EXPIRES_IN ?? '7d',
 };

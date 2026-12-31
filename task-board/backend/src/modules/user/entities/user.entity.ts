@@ -35,6 +35,9 @@ export class UserEntity {
   @Column({ type: 'boolean', default: false })
   isEmailVerified: boolean;
 
+  @Column({ type: 'boolean', default: true })
+  isActive: boolean;
+
   @Column({ type: 'varchar', nullable: true, default: null })
   emailVerificationOtpHash: string | null;
 

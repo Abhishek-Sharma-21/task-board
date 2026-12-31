@@ -18,6 +18,7 @@ export function getAllowedOrigins(env: NodeJS.ProcessEnv = process.env) {
     ...LOCAL_WEB_ORIGINS,
     ...splitOrigins(env.CORS_ORIGIN),
     ...splitOrigins(env.FRONTEND_URL),
+    ...splitOrigins(env.ADMIN_FRONTEND_URL),
   ];
 }
 

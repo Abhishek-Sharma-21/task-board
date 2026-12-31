@@ -82,4 +82,7 @@ backend/src/database/migrations/
 backend/src/database/migrations/*
 !backend/src/database/migrations/1765460000000-AddProjectSharingPermissions.ts
 
+# Local admin seed scripts (never commit credentials)
+backend/scripts/
+
 *.zip
